@@ -118,7 +118,7 @@ async function notionRequest(path, options) {
             body: opts.body ? JSON.stringify(opts.body) : undefined,
         });
 
-        if (response.status === 429 && attempt < 4) {
+        if ((response.status === 429 || response.status >= 500) && attempt < 4) {
             const retryAfter = Number(response.headers.get('retry-after') || '1');
             const wait = Math.min(30000, Math.max(700, retryAfter * 1000));
             await new Promise(function (resolve) {
