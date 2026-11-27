@@ -20,7 +20,8 @@ const MODULE_NAME = 'story-book';
 const EXT_VERSION = '0.1.0';
 const NOTION_API = 'https://api.notion.com/v1';
 const NOTION_VERSION = '2022-06-28';
-
+// Глава из пяти сообщений легко упирается в дефолтный лимит ответа: режем её словами модели, а не лимитом.
+const CHAPTER_TOKENS = 3000;
 const defaultSettings = Object.freeze({
     token: '',
     parentPageId: '',
@@ -405,15 +406,32 @@ async function packedSnapshotBlock(kind, payload) {
         const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'));
         const buffer = new Uint8Array(await new Response(stream).arrayBuffer());
         const text = SNAPSHOT_PREFIX + 'Z' + bytesToBase64(buffer) + '⟧';
-        return {
-            object: 'block',
-            type: 'code',
-            code: { language: 'json', rich_text: richText(text) },
-        };
+        return snapshotToggle(text);
     } catch (err) {
         console.warn('Story Book: snapshot compression failed', err);
         return snapshotBlock(kind, payload);
     }
+}
+
+const SNAPSHOT_TOGGLE_TITLE = 'Служебные данные';
+
+/**
+ * Снапшот нужен машине, а не читателю: держим его в свёрнутом toggle,
+ * чтобы в главе не торчал gzip-блок.
+ */
+function snapshotToggle(text) {
+    return {
+        object: 'block',
+        type: 'toggle',
+        toggle: {
+            rich_text: [{ type: 'text', text: { content: SNAPSHOT_TOGGLE_TITLE } }],
+            children: [{
+                object: 'block',
+                type: 'code',
+                code: { language: 'json', rich_text: richText(text) },
+            }],
+        },
+    };
 }
 
 function snapshotBlock(kind, payload) {
@@ -422,53 +440,73 @@ function snapshotBlock(kind, payload) {
         data[key] = payload[key];
     }
     const text = SNAPSHOT_PREFIX + JSON.stringify(data) + '⟧';
-    return {
-        object: 'block',
-        type: 'code',
-        code: {
-            language: 'json',
-            rich_text: richText(text),
-        },
-    };
+    return snapshotToggle(text);
+}
+
+function decodeSnapshot(text) {
+    const end = text.lastIndexOf('⟧');
+    if (end < SNAPSHOT_PREFIX.length) {
+        return null;
+    }
+    const body = text.slice(SNAPSHOT_PREFIX.length, end);
+    return body;
 }
 
 async function readSnapshot(pageId) {
     const blocks = await listChildBlocks(pageId);
     for (const block of blocks) {
-        if (block.type !== 'code' || !block.text.startsWith(SNAPSHOT_PREFIX)) {
-            continue;
-        }
-        const end = block.text.lastIndexOf('⟧');
-        if (end < SNAPSHOT_PREFIX.length) {
-            continue;
-        }
-        const body = block.text.slice(SNAPSHOT_PREFIX.length, end);
-
-        if (body.startsWith('Z')) {
-            try {
-                const bytes = base64ToBytes(body.slice(1));
-                const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-                const text = await new Response(stream).text();
-                return JSON.parse(text);
-            } catch (err) {
-                console.warn('Story Book: snapshot unpack failed', err);
-                return null;
+        if (block.type === 'code' && block.text.startsWith(SNAPSHOT_PREFIX)) {
+            const data = await unpackSnapshot(block.text);
+            if (data) {
+                return data;
             }
         }
-
-        try {
-            return JSON.parse(body);
-        } catch (err) {
-            return null;
+        // Новые снапшоты спрятаны в toggle, старые лежат сверху открытым code-блоком.
+        if (block.type === 'toggle' && block.text === SNAPSHOT_TOGGLE_TITLE) {
+            for (const child of await listChildBlocks(block.id)) {
+                if (child.type === 'code' && child.text.startsWith(SNAPSHOT_PREFIX)) {
+                    const data = await unpackSnapshot(child.text);
+                    if (data) {
+                        return data;
+                    }
+                }
+            }
         }
     }
     return null;
 }
 
+async function unpackSnapshot(text) {
+    const body = decodeSnapshot(text);
+    if (body === null) {
+        return null;
+    }
+
+    if (body.startsWith('Z')) {
+        try {
+            const bytes = base64ToBytes(body.slice(1));
+            const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+            const plain = await new Response(stream).text();
+            return JSON.parse(plain);
+        } catch (err) {
+            console.warn('Story Book: snapshot unpack failed', err);
+            return null;
+        }
+    }
+
+    try {
+        return JSON.parse(body);
+    } catch (err) {
+        return null;
+    }
+}
+
 async function replaceSnapshot(pageId, kind, payload) {
     const blocks = await listChildBlocks(pageId);
     for (const block of blocks) {
-        if (block.type === 'code' && block.text.startsWith(SNAPSHOT_PREFIX)) {
+        const oldCode = block.type === 'code' && block.text.startsWith(SNAPSHOT_PREFIX);
+        const oldToggle = block.type === 'toggle' && block.text === SNAPSHOT_TOGGLE_TITLE;
+        if (oldCode || oldToggle) {
             try {
                 await notionRequest('/blocks/' + block.id, { method: 'DELETE' });
             } catch (err) {
@@ -575,9 +613,10 @@ function readBookChat(character, file) {
 async function bookGenerate(prompt) {
     const profileId = getSettings().profileId;
     if (!profileId) {
-        return await generateQuietPrompt(prompt, false);
+        // 6-й аргумент — длина ответа: без него глава обрывается на дефолтном лимите.
+        return await generateQuietPrompt(prompt, false, false, null, null, CHAPTER_TOKENS);
     }
-    const response = await ConnectionManagerRequestService.sendRequest(profileId, prompt, 0, {
+    const response = await ConnectionManagerRequestService.sendRequest(profileId, prompt, CHAPTER_TOKENS, {
         stream: false,
         extractData: true,
         includePreset: true,

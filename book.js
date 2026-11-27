@@ -117,13 +117,19 @@ export async function syncBook(hooks, { character, files, perChapter }) {
             for (const slice of slices) {
                 index++;
                 const chunk = messages.slice(slice.from, slice.to);
-                await store.createChapter(book, index, renderRawLog(chunk), {
-                    kind: 'chapter',
-                    index,
-                    from: slice.from,
-                    to: slice.to,
-                }, extractImages(chunk));
-                created++;
+                try {
+                    await store.createChapter(book, index, renderRawLog(chunk), {
+                        kind: 'chapter',
+                        index,
+                        from: slice.from,
+                        to: slice.to,
+                    }, extractImages(chunk));
+                    created++;
+                } catch (err) {
+                    // Дальше идти нельзя: пропуск сдвинул бы нумерацию и курсор.
+                    log?.('error: глава ' + index + ': ' + err.message);
+                    throw new Error('нарезка остановилась на главе ' + index + ': ' + err.message);
+                }
             }
             if (!slices.length) skipped++;
         } catch (err) {
@@ -143,6 +149,10 @@ export async function literalizeBook(hooks, { book, style }) {
         try {
             const parsed = parseLiteraryAnswer(await generate(buildLiteraryPrompt(ch.raw, style || DEFAULT_STYLE)));
             if (!parsed.prose) throw new Error('пустой ответ модели');
+            // Оборванный текст видно только по последнему символу: модель упёрлась в лимит токенов.
+            if (!/[.!?…»"”*—\-\s]$/.test(parsed.prose)) {
+                log?.('warning: глава ' + ch.index + ' обрезана — увеличь лимит ответа модели');
+            }
             await store.writeLiterary(ch.id, {
                 title: chapterTitle(ch.index, parsed.title),
                 prose: parsed.prose,
