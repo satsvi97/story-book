@@ -140,9 +140,11 @@ export async function syncBook(hooks, { character, files, perChapter }) {
     return { created, skipped, total: files.length };
 }
 
-export async function literalizeBook(hooks, { book, style }) {
+export async function literalizeBook(hooks, { book, style, redo = false }) {
     const { store, generate, log } = hooks;
-    const chapters = (await store.listChapters(book, { withRaw: true })).filter(ch => ch.status === 'raw');
+    // redo = переписать заново уже готовые главы новым стилем.
+    const chapters = (await store.listChapters(book, { withRaw: true }))
+        .filter(ch => redo ? Boolean(ch.raw) : ch.status === 'raw');
     let done = 0;
     let failed = 0;
     for (const ch of chapters) {

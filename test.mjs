@@ -115,6 +115,9 @@ check('literalizeBook: raw kept', store.pages[0].raw === 'Luna: m0\n\nSelena: m1
 const rerun = await literalizeBook(lhooks, { book: 'Luna.png / a', style: 'третье лицо' });
 check('literalizeBook: already done untouched', rerun.done === 0 && gen.calls === 2);
 
+const redo = await literalizeBook(lhooks, { book: 'Luna.png / a', style: 'от первого лица', redo: true });
+check('literalizeBook: redo rewrites finished chapters', redo.done === 2 && gen.calls === 4, redo.done);
+
 const badStore = fakeStore();
 await badStore.createChapter('X / b', 1, 'raw', { kind: 'chapter', to: 1 });
 const failing = await literalizeBook({

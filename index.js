@@ -695,7 +695,7 @@ async function bookSync({ avatar, files }) {
     );
 }
 
-async function bookLiteralize({ avatar, file }) {
+async function bookLiteralize({ avatar, file, redo = false }) {
     const settings = getSettings();
     if (!settings.token) {
         throw new Error('сначала укажи Notion token');
@@ -709,7 +709,7 @@ async function bookLiteralize({ avatar, file }) {
 
     return await literalizeBook(
         { store: bookStore(), generate: bookGenerate, log: function (message) { setStatus(message, 'muted'); } },
-        { book: bookKey(characterByAvatar(avatar), file), style: settings.style },
+        { book: bookKey(characterByAvatar(avatar), file), style: settings.style, redo },
     );
 }
 

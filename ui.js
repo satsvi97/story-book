@@ -112,6 +112,22 @@ export function initBookUi(hooks) {
         });
     });
 
+    jQuery('#sb_rewrite').on('click', function () {
+        const avatar = String($character.val() || '');
+        const file = String($chat.val() || '');
+        if (!avatar || !file) {
+            status('Выбери персонажа и чат', 'error');
+            return;
+        }
+        if (!confirm('Переписать все главы этой истории заново? Старый текст будет заменён.')) {
+            return;
+        }
+        run('Перепись глав', async () => {
+            const result = await literalize({ avatar, file, redo: true });
+            return result.done + ' глав, ошибок ' + result.failed;
+        });
+    });
+
     fillCharacters();
     fillProfiles();
 }

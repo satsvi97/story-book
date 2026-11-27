@@ -8,6 +8,9 @@ const INDEX_PROP = 'Глава';
 const STATUS_PROP = 'Статус';
 const RAW_STATUS = 'сырая';
 const DONE_STATUS = 'литерализована';
+const PAGE_ICON = '📖';
+// Декоративный разделитель: пара строк, чтобы глава дышала.
+const divider = '\u2014 \u22c5 \u2726 \u22c5 \u2014';
 
 function plainText(rich) {
     return (rich || []).map(part => part.plain_text ?? part?.text?.content ?? '').join('');
