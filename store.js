@@ -161,6 +161,7 @@ export function createBookStore(deps) {
                 }
             } catch (err) {
                 // Без картинки глава всё равно нужна.
+                console.warn('story-book: картинка не загрузилась', image.path, err);
             }
         }
         if (uploaded.length) {
