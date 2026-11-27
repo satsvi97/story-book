@@ -30,6 +30,11 @@ const usable = usableMessages(raw);
 check('usableMessages: drops empty/system', usable.length === 2, usable.length);
 check('renderRawLog: names kept', renderRawLog(usable) === 'Selena: Привет.\n\nLuna: Мур.');
 
+const styled = [{ name: 'Luna', mes: '<style>.a{color:red}</style><div style="x">Привет</div><p>и&nbsp;пока</p>', is_user: false }];
+check('cleanForBook: tags gone, text kept', renderRawLog(styled) === 'Luna: Привет\n\nи пока', JSON.stringify(renderRawLog(styled)));
+const onlyTags = [{ name: 'Luna', mes: '<style>.a{}</style>', is_user: false }];
+check('cleanForBook: tag-only message dropped', renderRawLog(onlyTags) === '', JSON.stringify(renderRawLog(onlyTags)));
+
 const many = Array.from({ length: 7 }, (_, i) => ({ name: 'Luna', mes: 'm' + i }));
 check('planChapterSlices: full chapters only', JSON.stringify(planChapterSlices(many, 3, 0)) === '[{"from":0,"to":3},{"from":3,"to":6}]');
 check('planChapterSlices: resumes at consumed', JSON.stringify(planChapterSlices(many, 3, 3)) === '[{"from":3,"to":6}]');

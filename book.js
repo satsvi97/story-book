@@ -13,9 +13,30 @@ export function usableMessages(list) {
     return (list || []).filter(m => m && !m.is_system && typeof m.mes === 'string' && m.mes.trim());
 }
 
+/**
+ * Чистит сообщение от служебной разметки: CSS-блоки цехом, остальные теги —
+ * без содержимого, плюс HTML-сущности. Красивые «шапки» сообщений в книге не нужны.
+ */
+export function cleanForBook(text) {
+    return String(text ?? '')
+        .replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+        .replace(/<\/?(div|p|br|li|ul|ol|h[1-6]|tr|td|blockquote|hr)\b[^>]*>/gi, '\n')
+        .replace(/<[^>]*>/g, '')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&amp;/gi, '&')
+        .replace(/[ \t]+\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+}
+
 export function renderRawLog(messages) {
     return messages
-        .map(m => `${m.name || (m.is_user ? 'User' : 'Character')}: ${m.mes.trim()}`)
+        .map(m => `${m.name || (m.is_user ? 'User' : 'Character')}: ${cleanForBook(m.mes)}`)
+        .filter(line => !line.endsWith(': ')) // сообщение было из одних тегов
         .join('\n\n');
 }
 
@@ -38,7 +59,7 @@ export function buildLiteraryPrompt(raw, style) {
         'Дальше — только текст главы, без пояснений.',
         '',
         'Лог переписки:',
-        raw,
+        cleanForBook(raw),
     ].join('\n');
 }
 
