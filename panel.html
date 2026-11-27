@@ -1,0 +1,55 @@
+<div class="story-book-settings">
+    <div class="inline-drawer">
+        <div class="inline-drawer-toggle inline-drawer-header">
+            <b>📖 Story Book</b>
+            <span id="sb_version" class="opacity50p"></span>
+            <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+        </div>
+        <div class="inline-drawer-content">
+
+            <label for="sb_token">Notion token (integration secret)</label>
+            <div class="sb-row">
+                <input id="sb_token" type="password" class="text_pole" autocomplete="off" placeholder="ntn_…">
+                <div id="sb_toggle_token" class="menu_button" title="Показать">Show</div>
+            </div>
+
+            <label for="sb_parent">Страница Notion, где лежит база книги (необязательно)</label>
+            <input id="sb_parent" type="text" class="text_pole" placeholder="id страницы">
+
+            <label for="sb_db">База книги</label>
+            <div class="sb-row">
+                <select id="sb_db" class="text_pole"></select>
+                <div id="sb_refresh" class="menu_button" title="Обновить список">⟳</div>
+                <div id="sb_create" class="menu_button" title="Создать базу">+</div>
+            </div>
+
+            <label for="sb_profile">Профиль подключения для литерализации</label>
+            <select id="sb_profile" class="text_pole"></select>
+
+            <label for="sb_per_chapter">Сообщений в главе</label>
+            <input id="sb_per_chapter" type="number" min="1" max="500" class="text_pole" value="5">
+
+            <label for="sb_character">Персонаж и чат</label>
+            <div class="sb-stack">
+                <select id="sb_character" class="text_pole"></select>
+                <select id="sb_chat" class="text_pole"></select>
+            </div>
+
+            <label for="sb_style">Стиль главы</label>
+            <textarea id="sb_style" class="text_pole" rows="3"></textarea>
+
+            <div class="sb-row">
+                <div id="sb_sync" class="menu_button">Нарезать главы</div>
+                <div id="sb_literalize" class="menu_button">Литерализовать</div>
+            </div>
+
+            <small class="opacity50p">
+                Главы дописываются, старые не перезаписываются. Литерализация работает
+                только для чата, открытого сейчас в Таверне.
+            </small>
+
+            <div id="sb_progress" class="sb-progress"></div>
+            <div id="sb_log" class="sb-log"></div>
+        </div>
+    </div>
+</div>

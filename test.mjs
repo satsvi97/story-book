@@ -1,0 +1,225 @@
+/**
+ * Node smoke tests for the book modules (slicing, prose, sync).
+ * Run: node book/test.mjs
+ */
+
+import { bookKey, usableMessages, renderRawLog, planChapterSlices, parseLiteraryAnswer, chapterTitle } from './book.js';
+import { syncBook, literalizeBook } from './book.js';
+import { createBookStore } from './store.js';
+
+let failures = 0;
+function check(name, condition, extra) {
+    if (condition) {
+        console.log('ok   ' + name);
+    } else {
+        failures++;
+        console.log('FAIL ' + name + (extra ? ' :: ' + extra : ''));
+    }
+}
+
+check('bookKey: avatar + file', bookKey({ avatar: 'Luna.png' }, 'chat 1') === 'Luna.png / chat 1');
+
+const raw = [
+    { name: 'Selena', is_user: true, mes: 'Привет.' },
+    { name: 'Luna', mes: '  ' },
+    { name: 'Luna', mes: 'Мур.' },
+    { is_system: true, mes: 'system note' },
+    { name: 'Luna', mes: null },
+];
+const usable = usableMessages(raw);
+check('usableMessages: drops empty/system', usable.length === 2, usable.length);
+check('renderRawLog: names kept', renderRawLog(usable) === 'Selena: Привет.\n\nLuna: Мур.');
+
+const many = Array.from({ length: 7 }, (_, i) => ({ name: 'Luna', mes: 'm' + i }));
+check('planChapterSlices: full chapters only', JSON.stringify(planChapterSlices(many, 3, 0)) === '[{"from":0,"to":3},{"from":3,"to":6}]');
+check('planChapterSlices: resumes at consumed', JSON.stringify(planChapterSlices(many, 3, 3)) === '[{"from":3,"to":6}]');
+check('planChapterSlices: no partial chapter', JSON.stringify(planChapterSlices(many, 3, 6)) === '[]');
+check('planChapterSlices: consumed past end', JSON.stringify(planChapterSlices(many, 3, 99)) === '[]');
+
+const answer = 'Вот глава:\nНАЗВАНИЕ: Тихий вечер\n\nОна вошла. Он поднял взгляд.';
+const parsed = parseLiteraryAnswer(answer);
+check('parseLiteraryAnswer: title', parsed.title === 'Тихий вечер', parsed.title);
+check('parseLiteraryAnswer: preamble dropped', parsed.prose === 'Она вошла. Он поднял взгляд.', parsed.prose);
+check('parseLiteraryAnswer: no title line', parseLiteraryAnswer('Просто текст.').title === '');
+check('chapterTitle: with and without name', chapterTitle(3, 'Тихий вечер') === 'Глава 3. Тихий вечер'
+    && chapterTitle(3, '') === 'Глава 3');
+
+// ---- syncBook -------------------------------------------------------------
+function fakeStore() {
+    const pages = [];
+    return {
+        pages,
+        async ensureSchema() {},
+        async listChapters(book) { return pages.filter(p => p.book === book); },
+        async createChapter(book, index, raw, marker) {
+            const page = { id: 'p' + pages.length, book, index, raw, marker, status: 'raw', to: marker.to };
+            pages.push(page);
+            return { id: page.id };
+        },
+        async writeLiterary(id, data) { Object.assign(pages.find(p => p.id === id), data, { status: 'done' }); },
+    };
+}
+
+const chat = Array.from({ length: 7 }, (_, i) => ({ name: 'Luna', mes: 'm' + i }));
+const hooks = { store: fakeStore(), readChat: async () => chat, log: () => {} };
+const character = { avatar: 'Luna.png' };
+const first = await syncBook(hooks, { character, files: ['a'], perChapter: 3 });
+check('syncBook: two full chapters', first.created === 2, first.created);
+check('syncBook: chapter numbers', hooks.store.pages.map(p => p.index).join(',') === '1,2');
+check('syncBook: raw keeps names', hooks.store.pages[0].raw.startsWith('Luna: m0'), hooks.store.pages[0].raw);
+
+const again = await syncBook(hooks, { character, files: ['a'], perChapter: 3 });
+check('syncBook: no duplicates on rerun', again.created === 0 && hooks.store.pages.length === 2, again.created);
+
+chat.push({ name: 'Luna', mes: 'm7' }, { name: 'Luna', mes: 'm8' });
+const third = await syncBook(hooks, { character, files: ['a'], perChapter: 3 });
+check('syncBook: continues after rerun', third.created === 1 && hooks.store.pages[2].index === 3, third.created);
+
+chat.length = 2; // сообщения удалили задним числом
+const afterDelete = await syncBook(hooks, { character, files: ['a'], perChapter: 3 });
+check('syncBook: deleted messages safe', afterDelete.created === 0 && hooks.store.pages.length === 3);
+
+const empty = { store: fakeStore(), readChat: async () => [], log: () => {} };
+const none = await syncBook(empty, { character, files: ['b'], perChapter: 3 });
+check('syncBook: empty chat creates nothing', none.created === 0 && empty.store.pages.length === 0);
+
+const short = { store: fakeStore(), readChat: async () => chat.slice(0, 2), log: () => {} };
+const shortRun = await syncBook(short, { character, files: ['c'], perChapter: 3 });
+check('syncBook: short chat creates no page', shortRun.created === 0 && short.store.pages.length === 0);
+
+// ---- literalizeBook -------------------------------------------------------
+const store = fakeStore();
+await store.createChapter('Luna.png / a', 1, 'Luna: m0\n\nSelena: m1', { kind: 'chapter', to: 2 });
+await store.createChapter('Luna.png / a', 2, 'Luna: m2', { kind: 'chapter', to: 3 });
+const gen = { calls: 0 };
+const lhooks = {
+    store,
+    log: () => {},
+    generate: async (prompt) => {
+        gen.calls++;
+        check('literalizeBook: raw goes into prompt', gen.calls > 1 || prompt.includes('Luna: m0'));
+        return 'НАЗВАНИЕ: Первая ночь\n\nОна вошла в комнату.';
+    },
+};
+const lit = await literalizeBook(lhooks, { book: 'Luna.png / a', style: 'третье лицо' });
+check('literalizeBook: both chapters', lit.done === 2 && gen.calls === 2);
+check('literalizeBook: title set', store.pages[0].title === 'Глава 1. Первая ночь', store.pages[0].title);
+check('literalizeBook: prose set', store.pages[0].prose === 'Она вошла в комнату.');
+check('literalizeBook: raw kept', store.pages[0].raw === 'Luna: m0\n\nSelena: m1');
+
+const rerun = await literalizeBook(lhooks, { book: 'Luna.png / a', style: 'третье лицо' });
+check('literalizeBook: already done untouched', rerun.done === 0 && gen.calls === 2);
+
+const badStore = fakeStore();
+await badStore.createChapter('X / b', 1, 'raw', { kind: 'chapter', to: 1 });
+const failing = await literalizeBook({
+    store: badStore,
+    log: () => {},
+    generate: async () => { throw new Error('model down'); },
+}, { book: 'X / b', style: '' });
+check('literalizeBook: failure keeps chapter raw', failing.failed === 1 && badStore.pages[0].status === 'raw');
+
+const emptyStore = fakeStore();
+await emptyStore.createChapter('Y / c', 1, 'raw', { kind: 'chapter', to: 1 });
+const blank = await literalizeBook({
+    store: emptyStore,
+    log: () => {},
+    generate: async () => '   ',
+}, { book: 'Y / c', style: '' });
+check('literalizeBook: empty answer stays raw', blank.failed === 1 && emptyStore.pages[0].status === 'raw');
+
+// ---- createBookStore ------------------------------------------------------
+const journal = [];
+const fakeRequest = async (path, opts) => {
+    journal.push({ path, opts });
+    if (path.startsWith('/databases/') && !path.endsWith('/query')) {
+        return { properties: { Name: { type: 'title', title: {} }, Sync: { type: 'rich_text', rich_text: {} } } };
+    }
+    if (path.endsWith('/query')) return { results: [], has_more: false };
+    if (path === '/pages') return { id: 'newpage' };
+    return {};
+};
+const storeDeps = {
+    databaseId: 'db1', notionRequest: fakeRequest,
+    richText: (s) => [{ type: 'text', text: { content: s } }],
+    paragraphBlock: (s) => ({ type: 'paragraph', paragraph: { rich_text: [{ text: { content: s } }] } }),
+    headingBlock: (s) => ({ type: 'heading_3', heading_3: { rich_text: [{ text: { content: s } }] } }),
+    writeMarker: async () => {}, listDatabasePages: async () => [], pageTitle: () => '',
+    appendBlocks: async (id, blocks) => {
+        journal.push({ path: '/blocks/' + id + '/children', opts: { method: 'PATCH', body: { children: blocks } } });
+    },
+    clearPage: async () => {}, replaceSnapshot: async () => {},
+    readSnapshot: async () => null, readMarker: () => null,
+};
+const notionStore = createBookStore(storeDeps);
+await notionStore.ensureSchema();
+const patch = journal.find(j => j.opts && j.opts.method === 'PATCH' && j.path === '/databases/db1');
+check('ensureSchema: adds missing properties',
+    patch && ['Книга', 'Глава', 'Статус'].every(name => JSON.stringify(patch.opts.body).includes(name)));
+
+journal.length = 0;
+const created = await notionStore.createChapter('Luna.png / a', 1, 'Luna: m0', { kind: 'chapter', index: 1, to: 1 });
+check('createChapter: page id', created.id === 'newpage');
+const body = JSON.stringify(journal.find(j => j.path === '/pages').opts.body);
+check('createChapter: book select', body.includes('Luna.png / a') && body.includes('"select"'), body);
+check('createChapter: chapter number', body.includes('"number":1'), body);
+check('createChapter: status raw', body.includes('"сырая"'), body);
+
+journal.length = 0;
+await notionStore.writeLiterary('newpage', { title: 'Глава 1. Ночь', prose: 'Абзац один.\n\nАбзац два.', raw: 'Luna: m0' });
+const written = journal.filter(j => j.opts && j.opts.method === 'PATCH' && j.path === '/blocks/newpage/children');
+const blocks = written.flatMap(j => j.opts.body.children);
+check('writeLiterary: prose split into paragraphs', blocks.filter(b => b.type === 'paragraph').length >= 3);
+check('writeLiterary: raw kept under heading', JSON.stringify(blocks).includes('Оригинал переписки') && JSON.stringify(blocks).includes('Luna: m0'));
+
+// ---- вкладки-истории ------------------------------------------------------
+const viewCalls = [];
+let existingViews = [{ id: 'v0', name: 'Feed', data_source_id: 'ds1' }];
+const viewStore = createBookStore({
+    ...storeDeps,
+    notionRequest: async (path, opts) => {
+        if (path.startsWith('/views')) {
+            if (opts && opts.method === 'POST') {
+                viewCalls.push(opts.body);
+                return { id: 'v1' };
+            }
+            if (path.startsWith('/views?')) {
+                return { results: existingViews.map(view => ({ id: view.id })) };
+            }
+            return existingViews.find(view => path === '/views/' + view.id) || {};
+        }
+        return fakeRequest(path, opts);
+    },
+});
+await viewStore.createChapter('Ризанд.png / ⏳• Эхо Песков', 1, 'raw', { kind: 'chapter', index: 1, to: 5 });
+check('ensureView: named after the chat', viewCalls[0] && viewCalls[0].name === '⏳• Эхо Песков', JSON.stringify(viewCalls[0]));
+check('ensureView: filters by book and sorts by chapter',
+    viewCalls[0] && JSON.stringify(viewCalls[0].filter) === JSON.stringify({ property: 'Книга', select: { equals: 'Ризанд.png / ⏳• Эхо Песков' } })
+    && JSON.stringify(viewCalls[0].sorts) === JSON.stringify([{ property: 'Глава', direction: 'ascending' }]));
+await viewStore.createChapter('Ризанд.png / ⏳• Эхо Песков', 2, 'raw', { kind: 'chapter', index: 2, to: 10 });
+check('ensureView: only on the first chapter', viewCalls.length === 1);
+existingViews = existingViews.concat([{ id: 'v2', name: '⏳• Эхо Песков', data_source_id: 'ds1' }]);
+await viewStore.createChapter('Другой.png / ⏳• Эхо Песков', 1, 'raw', { kind: 'chapter', index: 1, to: 5 });
+check('ensureView: no duplicate by name', viewCalls.length === 1);
+
+const pages = [
+    { id: 'x1', properties: { Name: { title: [{ plain_text: 'Глава 1' }] }, Книга: { select: { name: 'Luna.png / a' } }, Глава: { number: 1 }, Статус: { select: { name: 'сырая' } } } },
+    { id: 'x2', properties: { Name: { title: [{ plain_text: 'Глава 2' }] }, Книга: { select: { name: 'Luna.png / a' } }, Глава: { number: 2 }, Статус: { select: { name: 'литерализована' } } } },
+    { id: 'x3', properties: { Name: { title: [{ plain_text: 'Чужая' }] }, Книга: { select: { name: 'Bruno.png / b' } }, Глава: { number: 1 } } },
+];
+const readingStore = createBookStore({
+    ...storeDeps,
+    listDatabasePages: async () => pages,
+    readMarker: (page) => ({ kind: 'chapter', index: page.properties['Глава'].number, from: 0, to: page.properties['Глава'].number * 5 }),
+    readSnapshot: async (id) => ({ kind: 'chapter', raw: 'raw-' + id }),
+    pageTitle: (page) => page.properties.Name.title[0].plain_text,
+});
+const chapters = await readingStore.listChapters('Luna.png / a');
+check('listChapters: filters by book', chapters.length === 2 && chapters[0].id === 'x1');
+check('listChapters: cursor and status', chapters[0].to === 5 && chapters[1].status === 'литерализована');
+check('listChapters: raw only on demand', chapters[0].raw === undefined
+    && (await readingStore.listChapters('Luna.png / a', { withRaw: true }))[0].raw === 'raw-x1');
+
+// ---- summary --------------------------------------------------------------
+console.log(failures ? `\n${failures} failed` : '\nall ok');
+process.exit(failures ? 1 : 0);

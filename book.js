@@ -1,0 +1,114 @@
+/**
+ * Чистая логика «Книги»: нарезка чата на главы, промпт литерализации, разбор ответа.
+ * Без импортов SillyTavern — зависимости приходят через hooks, поэтому файл тестируется в node.
+ */
+
+export const DEFAULT_STYLE = 'Русский язык, третье лицо, прошедшее время. Сохрани все события, детали и реплики. Без списков, без заголовков, абзацы через пустую строку, без комментариев от себя.';
+
+export function bookKey(character, file) {
+    return `${character?.avatar ?? ''} / ${file}`;
+}
+
+export function usableMessages(list) {
+    return (list || []).filter(m => m && !m.is_system && typeof m.mes === 'string' && m.mes.trim());
+}
+
+export function renderRawLog(messages) {
+    return messages
+        .map(m => `${m.name || (m.is_user ? 'User' : 'Character')}: ${m.mes.trim()}`)
+        .join('\n\n');
+}
+
+export function planChapterSlices(messages, perChapter, consumed) {
+    const size = Math.max(1, Math.floor(perChapter) || 1);
+    const start = Math.max(0, Math.floor(consumed) || 0);
+    const slices = [];
+    for (let from = start; from + size <= messages.length; from += size) {
+        slices.push({ from, to: from + size });
+    }
+    return slices;
+}
+
+export function buildLiteraryPrompt(raw, style) {
+    return [
+        'Ты — редактор, который переписывает лог ролевой игры в главу художественной книги.',
+        style || DEFAULT_STYLE,
+        '',
+        'Первой строкой ответа дай короткое название главы в формате: НАЗВАНИЕ: …',
+        'Дальше — только текст главы, без пояснений.',
+        '',
+        'Лог переписки:',
+        raw,
+    ].join('\n');
+}
+
+export function parseLiteraryAnswer(text) {
+    const source = String(text || '').replace(/^```[a-z]*\n|```$/g, '').trim();
+    const match = source.match(/^НАЗВАНИЕ:\s*(.*)$/im);
+    if (match) {
+        return { title: match[1].trim(), prose: source.slice(match.index + match[0].length).trim() };
+    }
+    const prose = source.replace(/^(вот|конечно|разумеется)[^\n]*\n+/i, '').trim();
+    return { title: '', prose };
+}
+
+export function chapterTitle(index, name) {
+    return name ? `Глава ${index}. ${name}` : `Глава ${index}`;
+}
+
+export async function syncBook(hooks, { character, files, perChapter }) {
+    const { store, readChat, log } = hooks;
+    await store.ensureSchema();
+    let created = 0;
+    let skipped = 0;
+    for (const file of files) {
+        try {
+            const messages = usableMessages(await readChat(character, file));
+            const book = bookKey(character, file);
+            const existing = await store.listChapters(book);
+            // Курсор и номер главы живут в Notion: настройки тут не источник правды.
+            const consumed = existing.reduce((max, ch) => Math.max(max, Number(ch.to) || 0), 0);
+            let index = existing.reduce((max, ch) => Math.max(max, Number(ch.index) || 0), 0);
+            const slices = planChapterSlices(messages, perChapter, consumed);
+            for (const slice of slices) {
+                index++;
+                await store.createChapter(book, index, renderRawLog(messages.slice(slice.from, slice.to)), {
+                    kind: 'chapter',
+                    index,
+                    from: slice.from,
+                    to: slice.to,
+                });
+                created++;
+            }
+            if (!slices.length) skipped++;
+        } catch (err) {
+            skipped++;
+            log?.('error: ' + file + ': ' + err.message);
+        }
+    }
+    return { created, skipped, total: files.length };
+}
+
+export async function literalizeBook(hooks, { book, style }) {
+    const { store, generate, log } = hooks;
+    const chapters = (await store.listChapters(book, { withRaw: true })).filter(ch => ch.status === 'raw');
+    let done = 0;
+    let failed = 0;
+    for (const ch of chapters) {
+        try {
+            const parsed = parseLiteraryAnswer(await generate(buildLiteraryPrompt(ch.raw, style || DEFAULT_STYLE)));
+            if (!parsed.prose) throw new Error('пустой ответ модели');
+            await store.writeLiterary(ch.id, {
+                title: chapterTitle(ch.index, parsed.title),
+                prose: parsed.prose,
+                raw: ch.raw,
+                marker: { ...ch.marker, kind: 'chapter', index: ch.index },
+            });
+            done++;
+        } catch (err) {
+            failed++;
+            log?.('error: глава ' + ch.index + ': ' + err.message);
+        }
+    }
+    return { done, failed, total: chapters.length };
+}

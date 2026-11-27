@@ -1,0 +1,798 @@
+/**
+ * Story Book — главы из переписки.
+ *
+ * Режет чат SillyTavern на главы по N сообщений и складывает их в базу Notion
+ * как страницы-статьи. Второй шаг — литерализация: выбранная модель (или
+ * отдельный профиль подключения) переписывает сырой лог в главу книги.
+ *
+ * Расширение самостоятельное: свой токен, своя база, свой профиль. С
+ * lorebook-sync не связано.
+ */
+
+import { extension_settings, getContext } from '../../../extensions.js';
+import { getRequestHeaders, generateQuietPrompt } from '../../../../script.js';
+import { ConnectionManagerRequestService } from '../../shared.js';
+import { DEFAULT_STYLE, bookKey, syncBook, literalizeBook } from './book.js';
+import { createBookStore } from './store.js';
+import { initBookUi } from './ui.js';
+
+const MODULE_NAME = 'story-book';
+const EXT_VERSION = '0.1.0';
+const NOTION_API = 'https://api.notion.com/v1';
+const NOTION_VERSION = '2022-06-28';
+
+const defaultSettings = Object.freeze({
+    token: '',
+    parentPageId: '',
+    bookDb: '',
+    perChapter: 5,
+    style: DEFAULT_STYLE,
+    profileId: '',
+});
+
+function getSettings() {
+    if (!extension_settings[MODULE_NAME]) {
+        extension_settings[MODULE_NAME] = structuredClone(defaultSettings);
+    }
+    const settings = extension_settings[MODULE_NAME];
+    for (const key of Object.keys(defaultSettings)) {
+        if (!Object.hasOwn(settings, key)) {
+            settings[key] = defaultSettings[key];
+        }
+    }
+    return settings;
+}
+
+function persist() {
+    const context = getContext();
+    try {
+        if (typeof context.saveSettingsDebounced === 'function') {
+            context.saveSettingsDebounced();
+        }
+    } catch (err) {
+        console.warn('Story Book: saveSettings failed', err);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Лог и статус                                                        */
+/* ------------------------------------------------------------------ */
+
+function timestamp() {
+    const now = new Date();
+    return [now.getHours(), now.getMinutes(), now.getSeconds()]
+        .map(value => String(value).padStart(2, '0'))
+        .join(':');
+}
+
+function setStatus(text, kind) {
+    const area = jQuery('#sb_log');
+    if (!area.length) {
+        console.log('Story Book:', text);
+        return;
+    }
+    const line = jQuery('<div>')
+        .addClass('sb-line sb-' + (kind || 'info'))
+        .text('[' + timestamp() + '] ' + text);
+    area.append(line);
+    while (area[0].childElementCount > 300) {
+        area[0].firstElementChild.remove();
+    }
+    area.scrollTop(area[0].scrollHeight);
+}
+
+function setProgress(text) {
+    jQuery('#sb_progress').text(text || '');
+}
+
+function setBusy(busy) {
+    jQuery('#sb_sync, #sb_literalize, #sb_create, #sb_refresh')
+        .toggleClass('disabled', busy)
+        .attr('aria-disabled', busy ? 'true' : 'false');
+}
+
+/* ------------------------------------------------------------------ */
+/* Notion API                                                          */
+/* ------------------------------------------------------------------ */
+
+async function notionRequest(path, options) {
+    const opts = options || {};
+    const settings = getSettings();
+    const headers = Object.assign(
+        {
+            'Authorization': 'Bearer ' + settings.token,
+            'Notion-Version': NOTION_VERSION,
+        },
+        opts.headers || {},
+    );
+    if (opts.body) {
+        headers['Content-Type'] = 'application/json';
+    }
+
+    // Notion allows roughly 3 requests per second; retry politely on 429.
+    for (let attempt = 0; ; attempt++) {
+        const response = await fetch(NOTION_API + path, {
+            method: opts.method || 'GET',
+            headers,
+            body: opts.body ? JSON.stringify(opts.body) : undefined,
+        });
+
+        if (response.status === 429 && attempt < 4) {
+            const retryAfter = Number(response.headers.get('retry-after') || '1');
+            const wait = Math.min(30000, Math.max(700, retryAfter * 1000));
+            await new Promise(function (resolve) {
+                setTimeout(resolve, wait);
+            });
+            continue;
+        }
+
+        const text = await response.text();
+        let data = {};
+        if (text) {
+            try {
+                data = JSON.parse(text);
+            } catch (err) {
+                data = { message: text };
+            }
+        }
+
+        if (!response.ok) {
+            const message = (data && data.message) ? data.message : ('Notion HTTP ' + response.status);
+            throw new Error(message);
+        }
+
+        return data;
+    }
+}
+
+async function listDatabases() {
+    const items = [];
+    let cursor = undefined;
+
+    for (;;) {
+        const body = { filter: { value: 'database', property: 'object' }, page_size: 100 };
+        if (cursor) {
+            body.start_cursor = cursor;
+        }
+        const data = await notionRequest('/search', { method: 'POST', body });
+        for (const item of (data.results || [])) {
+            items.push({
+                id: item.id,
+                title: (item.title || []).map(function (part) {
+                    return part.plain_text || '';
+                }).join('').trim(),
+            });
+        }
+        if (!data.has_more) {
+            break;
+        }
+        cursor = data.next_cursor;
+    }
+
+    return items;
+}
+
+function shortId(id) {
+    const value = String(id || '');
+    return value.length > 6 ? '…' + value.slice(-6) : value;
+}
+
+/* ------------------------------------------------------------------ */
+/* Маркеры и блоки страницы                                            */
+/* ------------------------------------------------------------------ */
+
+const SYNC_PROPERTY = 'Sync';
+
+function encodeMarker(data) {
+    return '⟦ls:v1 ' + Object.keys(data).map(function (key) {
+        return key + '=' + data[key];
+    }).join(' ') + '⟧';
+}
+
+function parseMarker(text) {
+    const match = /^⟦ls:v1\s+(.+?)⟧$/.exec(String(text || '').trim());
+    if (!match) {
+        return null;
+    }
+    const result = {};
+    for (const pair of match[1].split(/\s+/)) {
+        const eq = pair.indexOf('=');
+        if (eq > 0) {
+            result[pair.slice(0, eq)] = pair.slice(eq + 1);
+        }
+    }
+    return result;
+}
+
+function readMarker(page) {
+    const property = page && page.properties && page.properties[SYNC_PROPERTY];
+    if (!property || !Array.isArray(property.rich_text)) {
+        return null;
+    }
+    const text = property.rich_text.map(function (part) {
+        return part.plain_text || (part.text && part.text.content) || '';
+    }).join('');
+    return parseMarker(text);
+}
+
+async function writeMarker(pageId, data) {
+    await notionRequest('/pages/' + pageId, {
+        method: 'PATCH',
+        body: {
+            properties: {
+                [SYNC_PROPERTY]: {
+                    rich_text: [{ type: 'text', text: { content: encodeMarker(data) } }],
+                },
+            },
+        },
+    });
+}
+
+function richText(content) {
+    const value = String(content == null ? '' : content);
+    const parts = [];
+    let rest = value;
+    while (rest.length > 0) {
+        parts.push({ type: 'text', text: { content: rest.slice(0, 1900) } });
+        rest = rest.slice(1900);
+    }
+    if (parts.length === 0) {
+        parts.push({ type: 'text', text: { content: '' } });
+    }
+    return parts;
+}
+
+function headingBlock(text) {
+    return {
+        object: 'block',
+        type: 'heading_3',
+        heading_3: { rich_text: richText(String(text).slice(0, 1900)) },
+    };
+}
+
+function paragraphBlock(text, italic) {
+    return {
+        object: 'block',
+        type: 'paragraph',
+        paragraph: {
+            rich_text: [{
+                type: 'text',
+                text: { content: String(text).slice(0, 1900) },
+                annotations: italic ? { italic: true, color: 'gray' } : undefined,
+            }],
+        },
+    };
+}
+
+async function appendBlocks(pageId, blocks) {
+    for (let index = 0; index < blocks.length; index += 100) {
+        await notionRequest('/blocks/' + pageId + '/children', {
+            method: 'PATCH',
+            body: { children: blocks.slice(index, index + 100) },
+        });
+    }
+}
+
+async function listChildBlocks(pageId) {
+    const blocks = [];
+    let cursor = undefined;
+    for (;;) {
+        const query = cursor
+            ? ('?page_size=100&start_cursor=' + encodeURIComponent(cursor))
+            : '?page_size=100';
+        const data = await notionRequest('/blocks/' + pageId + '/children' + query);
+        for (const block of (data.results || [])) {
+            const payload = block[block.type] || {};
+            const text = (payload.rich_text || []).map(function (part) {
+                return part.plain_text || (part.text && part.text.content) || '';
+            }).join('');
+            blocks.push({ id: block.id, type: block.type, text });
+        }
+        if (!data.has_more) {
+            break;
+        }
+        cursor = data.next_cursor;
+    }
+    return blocks;
+}
+
+async function listChildren(pageId) {
+    const ids = [];
+    let cursor = undefined;
+    for (;;) {
+        const query = cursor
+            ? ('?page_size=100&start_cursor=' + encodeURIComponent(cursor))
+            : '?page_size=100';
+        const data = await notionRequest('/blocks/' + pageId + '/children' + query);
+        for (const block of (data.results || [])) {
+            ids.push(block.id);
+        }
+        if (!data.has_more) {
+            break;
+        }
+        cursor = data.next_cursor;
+    }
+    return ids;
+}
+
+async function clearPage(pageId) {
+    const ids = await listChildren(pageId);
+    for (const id of ids) {
+        try {
+            await notionRequest('/blocks/' + id, { method: 'DELETE' });
+        } catch (err) {
+            // A block may already be gone; keep going.
+        }
+    }
+}
+
+async function listDatabasePages(databaseId) {
+    const pages = [];
+    let cursor = undefined;
+    for (;;) {
+        const body = { page_size: 100 };
+        if (cursor) {
+            body.start_cursor = cursor;
+        }
+        const data = await notionRequest('/databases/' + databaseId + '/query', {
+            method: 'POST',
+            body,
+        });
+        for (const page of (data.results || [])) {
+            pages.push(page);
+        }
+        if (!data.has_more) {
+            break;
+        }
+        cursor = data.next_cursor;
+    }
+    return pages;
+}
+
+function pageTitle(page) {
+    const properties = (page && page.properties) || {};
+    for (const key of Object.keys(properties)) {
+        const property = properties[key];
+        if (property && property.type === 'title' && Array.isArray(property.title)) {
+            return property.title.map(function (part) {
+                return part.plain_text || (part.text && part.text.content) || '';
+            }).join('');
+        }
+    }
+    return 'Untitled';
+}
+
+/* ------------------------------------------------------------------ */
+/* Снапшот главы (сырой лог рядом с прозой)                            */
+/* ------------------------------------------------------------------ */
+
+const SNAPSHOT_PREFIX = '⟦ls-snapshot:v1 ';
+
+function bytesToBase64(bytes) {
+    let binary = '';
+    const chunk = 0x8000;
+    for (let index = 0; index < bytes.length; index += chunk) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(index, index + chunk));
+    }
+    return btoa(binary);
+}
+
+function base64ToBytes(value) {
+    const binary = atob(value);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) {
+        bytes[index] = binary.charCodeAt(index);
+    }
+    return bytes;
+}
+
+/**
+ * Снапшот может быть большим (сотни сообщений), поэтому он пакуется gzip+base64
+ * в один code-блок. Без CompressionStream — обычный JSON.
+ */
+async function packedSnapshotBlock(kind, payload) {
+    const data = { kind };
+    for (const key of Object.keys(payload || {})) {
+        data[key] = payload[key];
+    }
+
+    if (typeof CompressionStream !== 'function' || typeof Response !== 'function') {
+        return snapshotBlock(kind, payload);
+    }
+
+    try {
+        const bytes = new TextEncoder().encode(JSON.stringify(data));
+        const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'));
+        const buffer = new Uint8Array(await new Response(stream).arrayBuffer());
+        const text = SNAPSHOT_PREFIX + 'Z' + bytesToBase64(buffer) + '⟧';
+        return {
+            object: 'block',
+            type: 'code',
+            code: { language: 'json', rich_text: richText(text) },
+        };
+    } catch (err) {
+        console.warn('Story Book: snapshot compression failed', err);
+        return snapshotBlock(kind, payload);
+    }
+}
+
+function snapshotBlock(kind, payload) {
+    const data = { kind };
+    for (const key of Object.keys(payload || {})) {
+        data[key] = payload[key];
+    }
+    const text = SNAPSHOT_PREFIX + JSON.stringify(data) + '⟧';
+    return {
+        object: 'block',
+        type: 'code',
+        code: {
+            language: 'json',
+            rich_text: richText(text),
+        },
+    };
+}
+
+async function readSnapshot(pageId) {
+    const blocks = await listChildBlocks(pageId);
+    for (const block of blocks) {
+        if (block.type !== 'code' || !block.text.startsWith(SNAPSHOT_PREFIX)) {
+            continue;
+        }
+        const end = block.text.lastIndexOf('⟧');
+        if (end < SNAPSHOT_PREFIX.length) {
+            continue;
+        }
+        const body = block.text.slice(SNAPSHOT_PREFIX.length, end);
+
+        if (body.startsWith('Z')) {
+            try {
+                const bytes = base64ToBytes(body.slice(1));
+                const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+                const text = await new Response(stream).text();
+                return JSON.parse(text);
+            } catch (err) {
+                console.warn('Story Book: snapshot unpack failed', err);
+                return null;
+            }
+        }
+
+        try {
+            return JSON.parse(body);
+        } catch (err) {
+            return null;
+        }
+    }
+    return null;
+}
+
+async function replaceSnapshot(pageId, kind, payload) {
+    const blocks = await listChildBlocks(pageId);
+    for (const block of blocks) {
+        if (block.type === 'code' && block.text.startsWith(SNAPSHOT_PREFIX)) {
+            try {
+                await notionRequest('/blocks/' + block.id, { method: 'DELETE' });
+            } catch (err) {
+                console.warn('Story Book: old snapshot delete failed', err);
+            }
+        }
+    }
+    await appendBlocks(pageId, [await packedSnapshotBlock(kind, payload)]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Чат из SillyTavern                                                  */
+/* ------------------------------------------------------------------ */
+
+async function listCharacterChats(character) {
+    const response = await fetch('/api/characters/chats', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        body: JSON.stringify({
+            avatar_url: character.avatar,
+            simple: true,
+        }),
+    });
+    if (!response.ok) {
+        return [];
+    }
+    const data = await response.json();
+    if (!Array.isArray(data)) {
+        // {error: true} — у персонажа ещё нет чатов.
+        return [];
+    }
+    return data;
+}
+
+function chatFileName(file) {
+    return String((file && (file.file_name || file.file_id)) || '').replace(/\.jsonl$/i, '');
+}
+
+async function readChat(character, file) {
+    const response = await fetch('/api/chats/get', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        body: JSON.stringify({
+            ch_name: character.name,
+            file_name: chatFileName(file),
+            avatar_url: character.avatar,
+        }),
+    });
+    if (!response.ok) {
+        return [];
+    }
+    const data = await response.json();
+    return Array.isArray(data) ? data : [];
+}
+
+async function listCharacters() {
+    const byAvatar = new Map();
+
+    for (const character of (getContext().characters || [])) {
+        if (character && character.avatar) {
+            byAvatar.set(character.avatar, character);
+        }
+    }
+
+    try {
+        const response = await fetch('/api/characters/all', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({}),
+        });
+        if (response.ok) {
+            const list = await response.json();
+            for (const character of (Array.isArray(list) ? list : [])) {
+                if (character && character.avatar && !byAvatar.has(character.avatar)) {
+                    byAvatar.set(character.avatar, character);
+                }
+            }
+        }
+    } catch (err) {
+        console.warn('Story Book: /api/characters/all failed', err);
+    }
+
+    return Array.from(byAvatar.values());
+}
+
+function characterByAvatar(avatar) {
+    const list = getContext().characters || [];
+    return list.find(character => character.avatar === avatar) || { avatar, name: '' };
+}
+
+// Книга оперирует именами файлов, а readChat ждёт объект чата.
+function readBookChat(character, file) {
+    return readChat(character, { file_name: file });
+}
+
+/* ------------------------------------------------------------------ */
+/* Модель                                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Профиль выбирается отдельно от основного подключения: литерализация не
+ * переключает чат и не жжёт дорогую модель.
+ */
+async function bookGenerate(prompt) {
+    const profileId = getSettings().profileId;
+    if (!profileId) {
+        return await generateQuietPrompt(prompt, false);
+    }
+    const response = await ConnectionManagerRequestService.sendRequest(profileId, prompt, 0, {
+        stream: false,
+        extractData: true,
+        includePreset: true,
+        includeInstruct: true,
+    });
+    return response && response.content ? response.content : '';
+}
+
+/* ------------------------------------------------------------------ */
+/* Две ступени                                                         */
+/* ------------------------------------------------------------------ */
+
+function bookStore() {
+    return createBookStore({
+        databaseId: getSettings().bookDb,
+        notionRequest,
+        richText,
+        paragraphBlock,
+        headingBlock,
+        writeMarker,
+        listDatabasePages,
+        pageTitle,
+        appendBlocks,
+        clearPage,
+        replaceSnapshot,
+        readSnapshot,
+        readMarker,
+    });
+}
+
+async function bookSync({ avatar, files }) {
+    const settings = getSettings();
+    if (!settings.token) {
+        throw new Error('сначала укажи Notion token');
+    }
+    if (!settings.bookDb) {
+        throw new Error('выбери базу книги');
+    }
+    return await syncBook(
+        { store: bookStore(), readChat: readBookChat, log: function (message) { setStatus(message, 'muted'); } },
+        { character: characterByAvatar(avatar), files, perChapter: Math.max(1, Number(settings.perChapter) || 5) },
+    );
+}
+
+async function bookLiteralize({ avatar, file }) {
+    const settings = getSettings();
+    if (!settings.token) {
+        throw new Error('сначала укажи Notion token');
+    }
+    if (!settings.bookDb) {
+        throw new Error('выбери базу книги');
+    }
+    if (String(getContext().chatId || '') !== String(file)) {
+        throw new Error('открой этот чат в Таверне и повтори');
+    }
+
+    return await literalizeBook(
+        { store: bookStore(), generate: bookGenerate, log: function (message) { setStatus(message, 'muted'); } },
+        { book: bookKey(characterByAvatar(avatar), file), style: settings.style },
+    );
+}
+
+/* ------------------------------------------------------------------ */
+/* База                                                                */
+/* ------------------------------------------------------------------ */
+
+async function refreshDatabaseOptions() {
+    const settings = getSettings();
+    if (!settings.token) {
+        setStatus('Сначала укажи Notion token', 'error');
+        return;
+    }
+    setBusy(true);
+    try {
+        const databases = await listDatabases();
+        const select = jQuery('#sb_db').empty();
+        jQuery('<option>').val('').text('— база не выбрана —').appendTo(select);
+        for (const db of databases) {
+            jQuery('<option>').val(db.id).text((db.title || 'без названия') + ' · ' + shortId(db.id)).appendTo(select);
+        }
+        if (settings.bookDb && !databases.some(db => db.id === settings.bookDb)) {
+            jQuery('<option>').val(settings.bookDb).text('недоступна · ' + shortId(settings.bookDb)).appendTo(select);
+        }
+        select.val(settings.bookDb || '');
+        setStatus('Баз видно: ' + databases.length, 'muted');
+    } catch (err) {
+        setStatus('Список баз: ' + err.message, 'error');
+    } finally {
+        setBusy(false);
+    }
+}
+
+async function createDatabase() {
+    const settings = getSettings();
+    if (!settings.token) {
+        setStatus('Сначала укажи Notion token', 'error');
+        return;
+    }
+    setBusy(true);
+    try {
+        const parent = settings.parentPageId
+            ? { type: 'page_id', page_id: settings.parentPageId }
+            : { type: 'workspace', workspace: true };
+        const created = await notionRequest('/databases', {
+            method: 'POST',
+            body: {
+                parent,
+                title: [{ type: 'text', text: { content: '✦ Book ✦' } }],
+                properties: { Name: { title: {} } },
+            },
+        });
+        settings.bookDb = created.id;
+        persist();
+        jQuery('#sb_db').val(created.id);
+        await refreshDatabaseOptions();
+        setStatus('База создана: ' + shortId(created.id), 'ok');
+    } catch (err) {
+        setStatus('Создать базу: ' + err.message, 'error');
+    } finally {
+        setBusy(false);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Подключение UI                                                      */
+/* ------------------------------------------------------------------ */
+
+function bindUi() {
+    jQuery('#sb_version').text('v' + EXT_VERSION);
+
+    jQuery('#sb_token')
+        .val(getSettings().token)
+        .on('input', function () {
+            getSettings().token = String(jQuery(this).val() || '').trim();
+            persist();
+        });
+
+    jQuery('#sb_parent')
+        .val(getSettings().parentPageId)
+        .on('input', function () {
+            getSettings().parentPageId = String(jQuery(this).val() || '').trim();
+            persist();
+        });
+
+    jQuery('#sb_toggle_token').on('click', function () {
+        const field = jQuery('#sb_token');
+        const hidden = field.attr('type') === 'password';
+        field.attr('type', hidden ? 'text' : 'password');
+        jQuery(this).text(hidden ? 'Hide' : 'Show');
+    });
+
+    jQuery('#sb_db').on('change', function () {
+        getSettings().bookDb = String(jQuery(this).val() || '');
+        persist();
+    });
+
+    jQuery('#sb_refresh').on('click', refreshDatabaseOptions);
+    jQuery('#sb_create').on('click', createDatabase);
+}
+
+/**
+ * Токен и страница-родитель уже введены в lorebook-sync — незачем просить
+ * их второй раз. Берём один раз, если у Story Book своих ещё нет.
+ */
+function importFromMirror() {
+    const settings = getSettings();
+    if (settings.token) {
+        return;
+    }
+    try {
+        const mirror = JSON.parse(localStorage.getItem('lorebook-sync.settings-mirror') || 'null');
+        if (mirror && mirror.token) {
+            settings.token = mirror.token;
+            if (!settings.parentPageId && mirror.parentPageId) {
+                settings.parentPageId = mirror.parentPageId;
+            }
+            persist();
+        }
+    } catch (err) {
+        console.warn('Story Book: mirror import failed', err);
+    }
+}
+
+jQuery(async function () {
+    try {
+        const html = await getContext().renderExtensionTemplateAsync(
+            'third-party/story-book',
+            'panel',
+        );
+        jQuery('#extensions_settings2').append(html);
+        importFromMirror();
+        bindUi();
+        initBookUi({
+            status: setStatus,
+            progress: setProgress,
+            busy: setBusy,
+            getSettings,
+            persist,
+            listCharacters,
+            listChats: async function (avatar) {
+                const chats = await listCharacterChats(characterByAvatar(avatar));
+                return chats.map(chatFileName);
+            },
+            sync: bookSync,
+            literalize: bookLiteralize,
+            profiles: async function () {
+                return ConnectionManagerRequestService.getSupportedProfiles();
+            },
+        });
+        if (getSettings().token) {
+            refreshDatabaseOptions();
+        }
+        setStatus('Story Book v' + EXT_VERSION + ': готов', 'muted');
+        console.log('Story Book: ready v' + EXT_VERSION);
+    } catch (err) {
+        console.error('Story Book: init failed', err);
+    }
+});
