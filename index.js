@@ -590,6 +590,39 @@ async function bookGenerate(prompt) {
 /* Две ступени                                                         */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Таверна уже нарисовала картинку к сообщению — она лежит в /user/images.
+ * Грузим её в Notion двумя шагами и возвращаем upload id для image-блока.
+ */
+async function uploadImage(path, name) {
+    const settings = getSettings();
+    if (!settings.token) {
+        return null;
+    }
+    const relative = String(path || '').replace(/^\/?user\/images\//, '');
+    const file = await fetch('/user/images/' + encodeURI(relative), { method: 'GET', headers: getRequestHeaders() });
+    if (!file.ok) {
+        return null;
+    }
+    const blob = await file.blob();
+    const headers = {
+        'Authorization': 'Bearer ' + settings.token,
+        'Notion-Version': NOTION_VERSION,
+    };
+    const upload = await fetch(NOTION_API + '/file_uploads', {
+        method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, headers),
+        body: JSON.stringify({ mode: 'single_part' }),
+    }).then(response => response.json());
+    if (!upload || !upload.upload_url) {
+        return null;
+    }
+    const form = new FormData();
+    form.append('file', blob, name || 'illustration.jpg');
+    const sent = await fetch(upload.upload_url, { method: 'POST', headers, body: form });
+    return sent.ok ? upload.id : null;
+}
+
 function bookStore() {
     return createBookStore({
         databaseId: getSettings().bookDb,
@@ -605,6 +638,7 @@ function bookStore() {
         replaceSnapshot,
         readSnapshot,
         readMarker,
+        uploadImage,
     });
 }
 

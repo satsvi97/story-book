@@ -28,6 +28,13 @@ export function createBookStore(deps) {
     let ready = false;
     let titleProp = 'Name';
 
+    function imageBlocks(ids) {
+        return [
+            headingBlock('Иллюстрации'),
+            ...ids.map(id => ({ object: 'block', type: 'image', image: { type: 'file_upload', file_upload: { id } } })),
+        ];
+    }
+
     async function ensureSchema() {
         if (ready) {
             return;
@@ -120,7 +127,7 @@ export function createBookStore(deps) {
         });
     }
 
-    async function createChapter(book, index, raw, marker) {
+    async function createChapter(book, index, raw, marker, images = []) {
         await ensureSchema();
         if (index === 1) {
             try {
@@ -142,14 +149,36 @@ export function createBookStore(deps) {
             },
         });
         await appendBlocks(created.id, [paragraphBlock(raw)]);
-        await replaceSnapshot(created.id, 'chapter', { raw });
+        const uploaded = [];
+        for (const image of images) {
+            if (!deps.uploadImage) {
+                break;
+            }
+            try {
+                const id = await deps.uploadImage(image.path, image.name);
+                if (id) {
+                    uploaded.push(id);
+                }
+            } catch (err) {
+                // Без картинки глава всё равно нужна.
+            }
+        }
+        if (uploaded.length) {
+            await appendBlocks(created.id, imageBlocks(uploaded));
+        }
+        await replaceSnapshot(created.id, 'chapter', { raw, images: uploaded });
         await writeMarker(created.id, marker);
         return { id: created.id };
     }
 
     async function writeLiterary(id, { title, prose, raw, marker }) {
+        const snapshot = await readSnapshot(id);
+        const images = (snapshot && snapshot.images) || [];
         await clearPage(id);
         const blocks = prose.split(/\n\s*\n/).filter(Boolean).map(text => paragraphBlock(text));
+        if (images.length) {
+            blocks.push(...imageBlocks(images));
+        }
         blocks.push(headingBlock('Оригинал переписки'));
         blocks.push(paragraphBlock(raw, true));
         await notionRequest('/pages/' + id, {
@@ -162,7 +191,7 @@ export function createBookStore(deps) {
             },
         });
         await appendBlocks(id, blocks);
-        await replaceSnapshot(id, 'chapter', { raw });
+        await replaceSnapshot(id, 'chapter', { raw, images });
         await writeMarker(id, marker);
     }
 

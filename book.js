@@ -19,7 +19,8 @@ export function usableMessages(list) {
  */
 export function cleanForBook(text) {
     return String(text ?? '')
-        .replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+        .replace(/<(style|script|weather)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+        .replace(/\[IMG:[^\]]*\]/g, '')
         .replace(/<\/?(div|p|br|li|ul|ol|h[1-6]|tr|td|blockquote|hr)\b[^>]*>/gi, '\n')
         .replace(/<[^>]*>/g, '')
         .replace(/&nbsp;/gi, ' ')
@@ -38,6 +39,28 @@ export function renderRawLog(messages) {
         .map(m => `${m.name || (m.is_user ? 'User' : 'Character')}: ${cleanForBook(m.mes)}`)
         .filter(line => !line.endsWith(': ')) // сообщение было из одних тегов
         .join('\n\n');
+}
+
+/**
+ * Картинки, которые Таверна уже нарисовала к этим сообщениям:
+ * маркер `[IMG:✓:/user/images/<персонаж>/<файл>]`. Неудавшиеся не берём.
+ */
+export function extractImages(messages) {
+    const found = [];
+    for (const m of messages || []) {
+        const text = String((m && m.mes) || '');
+        for (const match of text.matchAll(/\[IMG:([^:\]]*):([^\]]+)\]/g)) {
+            if (match[1].trim() !== '✓') {
+                continue;
+            }
+            const path = match[2].trim();
+            const name = path.split('/').pop();
+            if (path && !found.some(item => item.path === path)) {
+                found.push({ path, name });
+            }
+        }
+    }
+    return found;
 }
 
 export function planChapterSlices(messages, perChapter, consumed) {
@@ -93,12 +116,13 @@ export async function syncBook(hooks, { character, files, perChapter }) {
             const slices = planChapterSlices(messages, perChapter, consumed);
             for (const slice of slices) {
                 index++;
-                await store.createChapter(book, index, renderRawLog(messages.slice(slice.from, slice.to)), {
+                const chunk = messages.slice(slice.from, slice.to);
+                await store.createChapter(book, index, renderRawLog(chunk), {
                     kind: 'chapter',
                     index,
                     from: slice.from,
                     to: slice.to,
-                });
+                }, extractImages(chunk));
                 created++;
             }
             if (!slices.length) skipped++;

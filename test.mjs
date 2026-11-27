@@ -3,7 +3,7 @@
  * Run: node book/test.mjs
  */
 
-import { bookKey, usableMessages, renderRawLog, planChapterSlices, parseLiteraryAnswer, chapterTitle } from './book.js';
+import { bookKey, usableMessages, renderRawLog, planChapterSlices, parseLiteraryAnswer, chapterTitle, cleanForBook, extractImages } from './book.js';
 import { syncBook, literalizeBook } from './book.js';
 import { createBookStore } from './store.js';
 
@@ -176,6 +176,33 @@ const written = journal.filter(j => j.opts && j.opts.method === 'PATCH' && j.pat
 const blocks = written.flatMap(j => j.opts.body.children);
 check('writeLiterary: prose split into paragraphs', blocks.filter(b => b.type === 'paragraph').length >= 3);
 check('writeLiterary: raw kept under heading', JSON.stringify(blocks).includes('Оригинал переписки') && JSON.stringify(blocks).includes('Luna: m0'));
+
+// ---- картинки из сообщений -------------------------------------------------
+const imgMsgs = [
+    { name: 'Luna', mes: 'Привет\n<weather>cloudy</weather>\n[IMG:✓:/user/images/Luna/iig_1.jpg]' },
+    { name: 'User', mes: 'ага [IMG:✗:/user/images/Luna/iig_2.jpg]' },
+    { name: 'Luna', mes: '[IMG::/user/images/Luna/iig_3.jpg]' },
+];
+const pics = extractImages(imgMsgs);
+check('extractImages: only generated ones', pics.length === 1 && pics[0].path === '/user/images/Luna/iig_1.jpg', JSON.stringify(pics));
+check('extractImages: file name', pics[0] && pics[0].name === 'iig_1.jpg');
+const cleaned = cleanForBook(imgMsgs[0].mes);
+check('cleanForBook: image marker and weather gone', cleaned === 'Привет', cleaned);
+
+const upStore = createBookStore({
+    ...storeDeps,
+    uploadImage: async (path) => 'up-' + path.split('/').pop(),
+    readSnapshot: async () => ({ raw: 'raw', images: ['up-a.jpg'] }),
+});
+journal.length = 0;
+await upStore.createChapter('K / c', 2, 'raw', { kind: 'chapter', index: 2, to: 6 }, [{ path: '/user/images/K/a.jpg', name: 'a.jpg' }]);
+const uploaded = journal.filter(j => j.path.startsWith('/blocks/')).flatMap(j => j.opts.body.children || []);
+check('createChapter: image block added', uploaded.some(b => b.type === 'image' && b.image.file_upload.id === 'up-a.jpg'), JSON.stringify(uploaded));
+
+journal.length = 0;
+await upStore.writeLiterary('p2', { title: 'Глава 2', prose: 'Текст.', raw: 'raw' });
+const kept = journal.filter(j => j.path === '/blocks/p2/children').flatMap(j => j.opts.body.children);
+check('writeLiterary: images survive', kept.some(b => b.type === 'image' && b.image.file_upload.id === 'up-a.jpg'));
 
 // ---- вкладки-истории ------------------------------------------------------
 const viewCalls = [];
