@@ -46,8 +46,8 @@ const parsed = parseLiteraryAnswer(answer);
 check('parseLiteraryAnswer: title', parsed.title === 'Тихий вечер', parsed.title);
 check('parseLiteraryAnswer: preamble dropped', parsed.prose === 'Она вошла. Он поднял взгляд.', parsed.prose);
 check('parseLiteraryAnswer: no title line', parseLiteraryAnswer('Просто текст.').title === '');
-check('chapterTitle: with and without name', chapterTitle(3, 'Тихий вечер') === 'Глава 3. Тихий вечер'
-    && chapterTitle(3, '') === 'Глава 3');
+check('chapterTitle: with and without name', chapterTitle(3, 'Тихий вечер') === '| 03 | Тихий вечер'
+    && chapterTitle(13, '') === '| 13 |');
 
 // ---- syncBook -------------------------------------------------------------
 function fakeStore() {
@@ -108,7 +108,7 @@ const lhooks = {
 };
 const lit = await literalizeBook(lhooks, { book: 'Luna.png / a', style: 'третье лицо' });
 check('literalizeBook: both chapters', lit.done === 2 && gen.calls === 2);
-check('literalizeBook: title set', store.pages[0].title === 'Глава 1. Первая ночь', store.pages[0].title);
+check('literalizeBook: title set', store.pages[0].title === '| 01 | Первая ночь', store.pages[0].title);
 check('literalizeBook: prose set', store.pages[0].prose === 'Она вошла в комнату.');
 check('literalizeBook: raw kept', store.pages[0].raw === 'Luna: m0\n\nSelena: m1');
 
@@ -254,6 +254,35 @@ check('listChapters: filters by book', chapters.length === 2 && chapters[0].id =
 check('listChapters: cursor and status', chapters[0].to === 5 && chapters[1].status === 'литерализована');
 check('listChapters: raw only on demand', chapters[0].raw === undefined
     && (await readingStore.listChapters('Luna.png / a', { withRaw: true }))[0].raw === 'raw-x1');
+
+// ---- обложка, иконка, оформление -------------------------------------------
+journal.length = 0;
+const coverStore = createBookStore({
+    ...storeDeps,
+    coverId: (book) => (book === 'K / c' ? 'cover-1' : ''),
+});
+await coverStore.createChapter('K / c', 3, 'raw', { kind: 'chapter', index: 3, to: 9 });
+const pageBody = journal.find(j => j.path === '/pages').opts.body;
+check('createChapter: icon and cover', pageBody.icon.emoji === '📖' && pageBody.cover.file_upload.id === 'cover-1', JSON.stringify(pageBody.icon));
+check('createChapter: divider first', JSON.stringify(journal.find(j => j.path.startsWith('/blocks/')).opts.body.children[0]).includes('✦'));
+
+journal.length = 0;
+await coverStore.createChapter('Other / d', 2, 'raw', { kind: 'chapter', index: 2, to: 5 });
+const plain = journal.find(j => j.path === '/pages').opts.body;
+check('createChapter: no cover for other books', !plain.cover && plain.icon.emoji === '📖');
+
+journal.length = 0;
+const equipStore = createBookStore({
+    ...storeDeps,
+    coverId: () => 'cover-1',
+    listDatabasePages: async () => pages,
+    readMarker: (page) => ({ kind: 'chapter', index: page.properties['Глава'].number, from: 0, to: 5 }),
+    pageTitle: (page) => page.properties.Name.title[0].plain_text,
+});
+const equipped = await equipStore.equip('Luna.png / a');
+const pagePatches = journal.filter(j => j.opts && j.opts.method === 'PATCH' && j.path.startsWith('/pages/'));
+check('equip: icon and cover on existing chapters',
+    equipped.done === 2 && pagePatches.length === 2 && JSON.stringify(pagePatches).includes('cover-1'), equipped.done);
 
 // ---- summary --------------------------------------------------------------
 console.log(failures ? `\n${failures} failed` : '\nall ok');

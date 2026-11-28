@@ -139,19 +139,22 @@ export function createBookStore(deps) {
                 // Вкладка — украшение; без неё глава всё равно нужна.
             }
         }
+        const cover = deps.coverId ? String(deps.coverId(book) || '') : '';
         const created = await notionRequest('/pages', {
             method: 'POST',
             body: {
                 parent: { database_id: databaseId },
+                icon: { type: 'emoji', emoji: PAGE_ICON },
+                ...(cover ? { cover: { type: 'file_upload', file_upload: { id: cover } } } : {}),
                 properties: {
-                    [titleProp]: { title: [{ type: 'text', text: { content: 'Глава ' + index } }] },
+                    [titleProp]: { title: [{ type: 'text', text: { content: '| ' + String(index).padStart(2, '0') + ' |' } }] },
                     [BOOK_PROP]: { select: { name: book.slice(0, 100) } },
                     [INDEX_PROP]: { number: index },
                     [STATUS_PROP]: { select: { name: RAW_STATUS } },
                 },
             },
         });
-        await appendBlocks(created.id, [paragraphBlock(raw)]);
+        await appendBlocks(created.id, [paragraphBlock(divider), paragraphBlock(raw)]);
         const uploaded = [];
         for (const image of images) {
             if (!deps.uploadImage) {
@@ -175,11 +178,13 @@ export function createBookStore(deps) {
         return { id: created.id };
     }
 
-    async function writeLiterary(id, { title, prose, raw, marker }) {
+    async function writeLiterary(id, { title, prose, raw, marker, book }) {
         const snapshot = await readSnapshot(id);
         const images = (snapshot && snapshot.images) || [];
+        const cover = deps.coverId && book ? String(deps.coverId(book) || '') : '';
         await clearPage(id);
-        const blocks = prose.split(/\n\s*\n/).filter(Boolean).map(text => paragraphBlock(text));
+        const blocks = [paragraphBlock(divider)];
+        blocks.push(...prose.split(/\n\s*\n/).filter(Boolean).map(text => paragraphBlock(text)));
         if (images.length) {
             blocks.push(...imageBlocks(images));
         }
@@ -188,6 +193,8 @@ export function createBookStore(deps) {
         await notionRequest('/pages/' + id, {
             method: 'PATCH',
             body: {
+                icon: { type: 'emoji', emoji: PAGE_ICON },
+                ...(cover ? { cover: { type: 'file_upload', file_upload: { id: cover } } } : {}),
                 properties: {
                     [titleProp]: { title: richText(title) },
                     [STATUS_PROP]: { select: { name: DONE_STATUS } },
@@ -199,5 +206,25 @@ export function createBookStore(deps) {
         await writeMarker(id, marker);
     }
 
-    return { ensureSchema, listChapters, createChapter, writeLiterary };
+    /**
+     * Одеть уже созданные главы: иконка и обложка без пересборки текста.
+     */
+    async function equip(book) {
+        const cover = deps.coverId ? String(deps.coverId(book) || '') : '';
+        const chapters = await listChapters(book);
+        let done = 0;
+        for (const chapter of chapters) {
+            await notionRequest('/pages/' + chapter.id, {
+                method: 'PATCH',
+                body: {
+                    icon: { type: 'emoji', emoji: PAGE_ICON },
+                    ...(cover ? { cover: { type: 'file_upload', file_upload: { id: cover } } } : {}),
+                },
+            });
+            done++;
+        }
+        return { done };
+    }
+
+    return { ensureSchema, listChapters, createChapter, writeLiterary, equip };
 }

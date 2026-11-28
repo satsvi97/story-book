@@ -38,10 +38,20 @@
             <label for="sb_style">Стиль главы</label>
             <textarea id="sb_style" class="text_pole" rows="3"></textarea>
 
+            <label for="sb_cover">Обложка книги (картинка на все главы этой истории)</label>
+            <div class="sb-row">
+                <input id="sb_cover" type="file" accept="image/*" class="text_pole">
+                <span id="sb_cover_state" class="opacity50p"></span>
+            </div>
+
             <div class="sb-row">
                 <div id="sb_sync" class="menu_button">Нарезать главы</div>
                 <div id="sb_literalize" class="menu_button">Литерализовать</div>
                 <div id="sb_rewrite" class="menu_button" title="Переписать все главы новым стилем">Переписать заново</div>
+            </div>
+
+            <div class="sb-row">
+                <div id="sb_equip" class="menu_button" title="Иконка и обложка на уже созданные главы">Оформить существующие</div>
             </div>
 
             <small class="opacity50p">

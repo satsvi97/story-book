@@ -29,6 +29,7 @@ const defaultSettings = Object.freeze({
     perChapter: 5,
     style: DEFAULT_STYLE,
     profileId: '',
+    covers: {},
 });
 
 function getSettings() {
@@ -87,7 +88,7 @@ function setProgress(text) {
 }
 
 function setBusy(busy) {
-    jQuery('#sb_sync, #sb_literalize, #sb_create, #sb_refresh')
+    jQuery('#sb_sync, #sb_literalize, #sb_create, #sb_refresh, #sb_rewrite, #sb_equip')
         .toggleClass('disabled', busy)
         .attr('aria-disabled', busy ? 'true' : 'false');
 }
@@ -633,17 +634,11 @@ async function bookGenerate(prompt) {
  * Таверна уже нарисовала картинку к сообщению — она лежит в /user/images.
  * Грузим её в Notion двумя шагами и возвращаем upload id для image-блока.
  */
-async function uploadImage(path, name) {
+async function uploadBlob(blob, name) {
     const settings = getSettings();
     if (!settings.token) {
         return null;
     }
-    const relative = String(path || '').replace(/^\/?user\/images\//, '');
-    const file = await fetch('/user/images/' + encodeURI(relative), { method: 'GET', headers: getRequestHeaders() });
-    if (!file.ok) {
-        return null;
-    }
-    const blob = await file.blob();
     const headers = {
         'Authorization': 'Bearer ' + settings.token,
         'Notion-Version': NOTION_VERSION,
@@ -662,6 +657,29 @@ async function uploadImage(path, name) {
     return sent.ok ? upload.id : null;
 }
 
+async function uploadImage(path, name) {
+    const relative = String(path || '').replace(/^\/?user\/images\//, '');
+    const file = await fetch('/user/images/' + encodeURI(relative), { method: 'GET', headers: getRequestHeaders() });
+    if (!file.ok) {
+        return null;
+    }
+    return await uploadBlob(await file.blob(), name);
+}
+
+/**
+ * Обложка книги: грузим файл один раз, id переиспользуем на всех главах.
+ */
+async function uploadCover(file, book) {
+    const id = await uploadBlob(file, file && file.name);
+    if (!id) {
+        throw new Error('Notion не принял картинку');
+    }
+    const settings = getSettings();
+    settings.covers = Object.assign({}, settings.covers, { [book]: id });
+    persist();
+    return id;
+}
+
 function bookStore() {
     return createBookStore({
         databaseId: getSettings().bookDb,
@@ -678,6 +696,7 @@ function bookStore() {
         readSnapshot,
         readMarker,
         uploadImage,
+        coverId: function (book) { return getSettings().covers[book]; },
     });
 }
 
@@ -713,10 +732,20 @@ async function bookLiteralize({ avatar, file, redo = false }) {
     );
 }
 
+async function bookEquip({ avatar, file }) {
+    const settings = getSettings();
+    if (!settings.token) {
+        throw new Error('сначала укажи Notion token');
+    }
+    if (!settings.bookDb) {
+        throw new Error('выбери базу книги');
+    }
+    return await bookStore().equip(bookKey(characterByAvatar(avatar), file));
+}
+
 /* ------------------------------------------------------------------ */
 /* База                                                                */
 /* ------------------------------------------------------------------ */
-
 async function refreshDatabaseOptions() {
     const settings = getSettings();
     if (!settings.token) {
@@ -856,6 +885,8 @@ jQuery(async function () {
             },
             sync: bookSync,
             literalize: bookLiteralize,
+            equip: bookEquip,
+            uploadCover,
             profiles: async function () {
                 return ConnectionManagerRequestService.getSupportedProfiles();
             },

@@ -97,7 +97,8 @@ export function parseLiteraryAnswer(text) {
 }
 
 export function chapterTitle(index, name) {
-    return name ? `Глава ${index}. ${name}` : `Глава ${index}`;
+    const number = String(index).padStart(2, '0');
+    return name ? `| ${number} | ${name}` : `| ${number} |`;
 }
 
 export async function syncBook(hooks, { character, files, perChapter }) {
@@ -160,6 +161,7 @@ export async function literalizeBook(hooks, { book, style, redo = false }) {
                 prose: parsed.prose,
                 raw: ch.raw,
                 marker: { ...ch.marker, kind: 'chapter', index: ch.index },
+                book,
             });
             done++;
         } catch (err) {

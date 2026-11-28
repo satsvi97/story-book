@@ -4,7 +4,7 @@
  */
 
 export function initBookUi(hooks) {
-    const { status, progress, busy, getSettings, persist, listCharacters, listChats, sync, literalize, profiles } = hooks;
+    const { status, progress, busy, getSettings, persist, listCharacters, listChats, sync, literalize, profiles, equip, uploadCover } = hooks;
     const $character = jQuery('#sb_character');
     const $chat = jQuery('#sb_chat');
     const $profile = jQuery('#sb_profile');
@@ -110,6 +110,38 @@ export function initBookUi(hooks) {
             const result = await literalize({ avatar, file });
             return result.done + ' глав, ошибок ' + result.failed;
         });
+    });
+
+    jQuery('#sb_equip').on('click', function () {
+        const avatar = String($character.val() || '');
+        const file = String($chat.val() || '');
+        if (!avatar || !file) {
+            status('Выбери персонажа и чат', 'error');
+            return;
+        }
+        run('Оформление', async () => {
+            const result = await equip({ avatar, file });
+            return result.done + ' глав оформлено';
+        });
+    });
+
+    jQuery('#sb_cover').on('change', async function () {
+        const file = this.files && this.files[0];
+        if (!file) {
+            return;
+        }
+        const avatar = String($character.val() || '');
+        const chat = String($chat.val() || '');
+        if (!avatar || !chat) {
+            status('Выбери персонажа и чат, чтобы знать, какой книге обложка', 'error');
+            return;
+        }
+        await run('Обложка', async () => {
+            await uploadCover(file, avatar + ' / ' + chat);
+            return 'загружена';
+        });
+        const state = getSettings().covers[avatar + ' / ' + chat] ? 'загружена' : 'не загружена';
+        jQuery('#sb_cover_state').text(state);
     });
 
     jQuery('#sb_rewrite').on('click', function () {
