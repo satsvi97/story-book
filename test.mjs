@@ -3,7 +3,7 @@
  * Run: node book/test.mjs
  */
 
-import { bookKey, usableMessages, usablePositions, renderRawLog, planChapterSlices, parseLiteraryAnswer, looksLikeProse, chapterTitle, cleanForBook, extractImages, extractChapterImages, explainNotionError } from './book.js';
+import { bookKey, usableMessages, usablePositions, renderRawLog, planChapterSlices, parseLiteraryAnswer, looksLikeProse, chapterTitle, cleanForBook, extractImages, extractChapterImages, describeImages, explainNotionError } from './book.js';
 import { syncBook, literalizeBook } from './book.js';
 import { createBookStore } from './store.js';
 
@@ -282,6 +282,17 @@ const sdMsgs = [
 const sdPics = extractImages(sdMsgs);
 check('extractImages: extra.image from built-in generator',
     sdPics.length === 1 && sdPics[0].name === 'sd_1.jpg', JSON.stringify(sdPics));
+
+// Прочие способы вставки: тег, markdown, свайп без текущей картинки.
+const mixedMsgs = [
+    { mes: '<img src="/user/images/Luna/a.png">' },
+    { mes: 'вот ![кадр](/user/images/Luna/b.png)' },
+    { mes: 'ничего', extra: { image_swipes: ['/user/images/Luna/c.png'] } },
+];
+check('extractImages: img tag, markdown, swipes', extractImages(mixedMsgs).length === 3, JSON.stringify(extractImages(mixedMsgs)));
+
+const diag = describeImages([{ mes: 'x', extra: { image: '/a.jpg', title: 't' } }, { mes: '<img src="/b.jpg">' }]);
+check('describeImages: names the fields', /extra\.image 1/.test(diag) && /тегов img 1/.test(diag) && /title/.test(diag), diag);
 const cleaned = cleanForBook(imgMsgs[0].mes);
 check('cleanForBook: image marker and weather gone', cleaned === 'Привет', cleaned);
 

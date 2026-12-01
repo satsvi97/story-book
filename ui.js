@@ -99,6 +99,20 @@ export function initBookUi(hooks) {
             persist();
         });
 
+    jQuery('#sb_auto_slice')
+        .prop('checked', Boolean(getSettings().autoSlice))
+        .on('change', function () {
+            getSettings().autoSlice = Boolean(this.checked);
+            persist();
+        });
+
+    jQuery('#sb_auto_lit')
+        .prop('checked', Boolean(getSettings().autoLiterize))
+        .on('change', function () {
+            getSettings().autoLiterize = Boolean(this.checked);
+            persist();
+        });
+
     $profile.on('change', function () {
         getSettings().profileId = String(jQuery(this).val() || '');
         persist();
@@ -141,7 +155,8 @@ export function initBookUi(hooks) {
         }
         run('Оформление', async () => {
             const result = await equip({ avatar, file });
-            return result.done + ' глав оформлено, картинок ' + (result.pictures || 0);
+            return result.done + ' глав оформлено, картинок ' + (result.pictures || 0)
+                + (result.diagnostic ? ' · ' + result.diagnostic : '');
         });
     });
 

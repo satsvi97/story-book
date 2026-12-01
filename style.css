@@ -45,5 +45,21 @@
 
 .story-book-settings .sb-log .sb-ok { color: #8fd694; }
 .story-book-settings .sb-log .sb-error { color: #ff8a8a; }
+
+.story-book-settings .sb-auto {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-size: 0.85em;
+    opacity: 0.85;
+}
+
+.story-book-settings .sb-sign {
+    margin-top: 6px;
+    text-align: center;
+    font-size: 0.75em;
+    letter-spacing: 0.08em;
+    opacity: 0.45;
+}
 .story-book-settings .sb-log .sb-info { color: #9cc4ff; }
 .story-book-settings .sb-log .sb-muted { opacity: 0.75; }

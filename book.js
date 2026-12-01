@@ -67,14 +67,50 @@ export function extractImages(messages) {
         }
     };
     for (const m of messages || []) {
-        for (const match of String((m && m.mes) || '').matchAll(/\[IMG:([^:\]]*):([^\]]+)\]/g)) {
+        const text = String((m && m.mes) || '');
+        for (const match of text.matchAll(/\[IMG:([^:\]]*):([^\]]+)\]/g)) {
             if (match[1].trim() === '✓') {
                 add(match[2]);
             }
         }
+        // Картинку могли вставить в текст тегом или markdown-ссылкой.
+        for (const match of text.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) {
+            add(match[1]);
+        }
+        for (const match of text.matchAll(/!\[[^\]]*\]\(\s*([^)\s]+)\s*\)/g)) {
+            add(match[1]);
+        }
+        // Встроенный генератор Таверны: текущая картинка, иначе первая из свайпов.
         add(m?.extra?.image);
+        if (!m?.extra?.image && Array.isArray(m?.extra?.image_swipes)) {
+            add(m.extra.image_swipes[0]);
+        }
     }
     return found;
+}
+
+/**
+ * Что вообще есть в чате по картинкам. Нужно, когда «картинок 0»: без этой
+ * строки не понять, картинок правда нет или они лежат в незнакомом поле.
+ */
+export function describeImages(messages) {
+    const list = messages || [];
+    let inExtra = 0;
+    let inSwipes = 0;
+    let inHtml = 0;
+    let inMarkdown = 0;
+    const keys = new Set();
+    for (const m of list) {
+        if (m?.extra?.image) inExtra++;
+        if (Array.isArray(m?.extra?.image_swipes) && m.extra.image_swipes.length) inSwipes++;
+        const text = String((m && m.mes) || '');
+        if (/<img\b/i.test(text)) inHtml++;
+        if (/!\[[^\]]*\]\([^)]+\)/.test(text)) inMarkdown++;
+        if (m?.extra) Object.keys(m.extra).forEach(key => keys.add(key));
+    }
+    return 'сообщений ' + list.length + ', extra.image ' + inExtra + ', свайпов ' + inSwipes
+        + ', тегов img ' + inHtml + ', markdown-ссылок ' + inMarkdown
+        + ', поля extra: ' + (Array.from(keys).join(',') || 'нет');
 }
 
 /**

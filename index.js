@@ -12,7 +12,7 @@
 import { extension_settings, getContext } from '../../../extensions.js';
 import { getRequestHeaders, generateQuietPrompt } from '../../../../script.js';
 import { ConnectionManagerRequestService } from '../../shared.js';
-import { DEFAULT_STYLE, bookKey, syncBook, literalizeBook, explainNotionError, usablePositions, extractChapterImages } from './book.js';
+import { DEFAULT_STYLE, bookKey, syncBook, literalizeBook, explainNotionError, usablePositions, extractChapterImages, describeImages } from './book.js';
 import { createBookStore } from './store.js';
 import { initBookUi } from './ui.js';
 
@@ -34,6 +34,9 @@ const defaultSettings = Object.freeze({
     style: DEFAULT_STYLE,
     profileId: '',
     covers: {},
+    // Во время игры: сами нарезаем новые главы и, если попросили, сразу литерализуем.
+    autoSlice: false,
+    autoLiterize: false,
 });
 
 function getSettings() {
@@ -626,6 +629,11 @@ async function bookGenerate(prompt) {
         includePreset: true,
         includeInstruct: true,
     });
+    // Провайдер сам говорит, что ответ обрезан лимитом — это точнее любой проверки текста.
+    const reason = response && response.choices && response.choices[0] && response.choices[0].finish_reason;
+    if (reason === 'length') {
+        throw new Error('модель упёрлась в лимит ответа (finish_reason=length) — глава не сохранена, уменьши «Сообщений в главе» или подними лимит в профиле');
+    }
     return response && response.content ? response.content : '';
 }
 
@@ -757,7 +765,10 @@ async function bookEquip({ avatar, file }) {
         throw new Error('выбери базу книги');
     }
     const character = characterByAvatar(avatar);
-    return await bookStore({
+    // Чат читаем один раз: на 57 главах повторное чтение на каждую — это 57 запросов.
+    const all = await readBookChat(character, file);
+    const positions = usablePositions(all);
+    const result = await bookStore({
         // Главы, нарезанные до поддержки картинок, добирают их по своему диапазону сообщений.
         imagesFor: async function (chapter) {
             const marker = chapter.marker || {};
@@ -766,10 +777,13 @@ async function bookEquip({ avatar, file }) {
             if (!Number.isFinite(from) || !Number.isFinite(to)) {
                 return [];
             }
-            const all = await readBookChat(character, file);
-            return extractChapterImages(all, usablePositions(all), from, to);
+            return extractChapterImages(all, positions, from, to);
         },
     }).equip(bookKey(character, file));
+    if (!result.pictures) {
+        result.diagnostic = describeImages(all);
+    }
+    return result;
 }
 
 /* ------------------------------------------------------------------ */
@@ -952,6 +966,59 @@ jQuery(async function () {
             }
             pick.trigger('change');
         });
+        // Автонарезка: пока идёт игра, не надо помнить про кнопки.
+        const autoSeen = new Map();
+        let autoTimer = null;
+        let autoRunning = false;
+
+        async function autoRun() {
+            const settings = getSettings();
+            if (!settings.autoSlice || autoRunning) {
+                return;
+            }
+            const now = getContext();
+            const chatId = String(now.chatId || '');
+            const avatar = now.characters && now.characters[now.characterId]
+                ? now.characters[now.characterId].avatar
+                : '';
+            if (!chatId || !avatar) {
+                return;
+            }
+            const book = bookKey({ avatar }, chatId);
+            const count = usablePositions(now.chat || []).length;
+            const perChapter = Math.max(1, Number(settings.perChapter) || 5);
+            // На каждое сообщение в Notion не ходим: ждём, пока наберётся глава.
+            if (!autoSeen.has(book)) {
+                autoSeen.set(book, count);
+                return;
+            }
+            if (count - autoSeen.get(book) < perChapter) {
+                return;
+            }
+            autoRunning = true;
+            setBusy(true);
+            try {
+                await bookSync({ avatar, files: [chatId] });
+                autoSeen.set(book, count);
+                if (settings.autoLiterize) {
+                    await bookLiteralize({ avatar, file: chatId });
+                }
+            } catch (err) {
+                setStatus('Автонарезка: ' + err.message, 'error');
+            } finally {
+                autoRunning = false;
+                setBusy(false);
+                setProgress('');
+            }
+        }
+
+        ctx.eventSource.on(ctx.eventTypes.MESSAGE_RECEIVED, function () {
+            if (autoTimer) {
+                clearTimeout(autoTimer);
+            }
+            autoTimer = setTimeout(function () { void autoRun(); }, 4000);
+        });
+
         // Версию печатаем после чтения манифеста, иначе в логе остаётся старая.
         void loadVersion().then(function () {
             setStatus('Story Book v' + EXT_VERSION + ': готов', 'muted');
