@@ -165,6 +165,18 @@ const plainLong = await literalizeBook({
 }, { book: 'P / e', style: '' });
 check('literalizeBook: prose without title accepted', plainLong.done === 1 && plainStore.pages[0].status === 'done');
 
+const cutStore = fakeStore();
+await cutStore.createChapter('C / f', 1, 'raw', { kind: 'chapter', to: 1 });
+const cutSaid = [];
+const cut = await literalizeBook({
+    store: cutStore,
+    log: (m) => cutSaid.push(m),
+    generate: async () => 'НАЗВАНИЕ: Дверь\n' + prose300.slice(0, 320),
+}, { book: 'C / f', style: '' });
+check('literalizeBook: cut answer stays raw',
+    cut.failed === 1 && cutStore.pages[0].status === 'сырая' && cutSaid.some(m => /оборван/.test(m)),
+    cutSaid.join(' | '));
+
 // ---- createBookStore ------------------------------------------------------
 const journal = [];
 const fakeRequest = async (path, opts) => {

@@ -21,7 +21,9 @@ let EXT_VERSION = '0.1.0';
 const NOTION_API = 'https://api.notion.com/v1';
 const NOTION_VERSION = '2022-06-28';
 // Глава из пяти сообщений легко упирается в дефолтный лимит ответа: режем её словами модели, а не лимитом.
-const CHAPTER_TOKENS = 3000;
+// Глава из пяти сообщений редко требует больше 3к токенов, но прозаическая модель
+// с длинными абзацами упиралась в 3000 и обрывала главу на полуслове.
+const CHAPTER_TOKENS = 6000;
 const defaultSettings = Object.freeze({
     token: '',
     parentPageId: '',

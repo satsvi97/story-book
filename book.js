@@ -172,8 +172,10 @@ export async function literalizeBook(hooks, { book, style, redo = false }) {
                 throw new Error('ответ модели не похож на главу — похоже, продолжила сцену');
             }
             // Оборванный текст видно только по последнему символу: модель упёрлась в лимит токенов.
+            // Такую главу не сохраняем: лучше сырая, чем оборванная на полуслове. Повтор — после
+            // уменьшения размера главы.
             if (!/[.!?…»"”*—\-\s]$/.test(parsed.prose)) {
-                log?.('warning: глава ' + ch.index + ' обрезана — увеличь лимит ответа модели');
+                throw new Error('ответ модели оборван по лимиту токенов — глава не сохранена');
             }
             await store.writeLiterary(ch.id, {
                 title: chapterTitle(ch.index, parsed.title),
