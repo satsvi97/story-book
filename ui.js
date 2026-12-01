@@ -115,7 +115,7 @@ export function initBookUi(hooks) {
         }
         run('Нарезка глав', async () => {
             const result = await sync({ avatar, files: [file] });
-            return '+' + result.created + ' глав, пропущено ' + result.skipped;
+            return '+' + result.created + ' глав, картинок ' + (result.pictures || 0) + ', пропущено ' + result.skipped;
         });
     });
 
@@ -141,7 +141,7 @@ export function initBookUi(hooks) {
         }
         run('Оформление', async () => {
             const result = await equip({ avatar, file });
-            return result.done + ' глав оформлено';
+            return result.done + ' глав оформлено, картинок ' + (result.pictures || 0);
         });
     });
 

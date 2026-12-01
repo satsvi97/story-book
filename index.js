@@ -12,7 +12,7 @@
 import { extension_settings, getContext } from '../../../extensions.js';
 import { getRequestHeaders, generateQuietPrompt } from '../../../../script.js';
 import { ConnectionManagerRequestService } from '../../shared.js';
-import { DEFAULT_STYLE, bookKey, syncBook, literalizeBook, explainNotionError } from './book.js';
+import { DEFAULT_STYLE, bookKey, syncBook, literalizeBook, explainNotionError, usableMessages, extractImages } from './book.js';
 import { createBookStore } from './store.js';
 import { initBookUi } from './ui.js';
 
@@ -661,8 +661,11 @@ async function uploadBlob(blob, name) {
 }
 
 async function uploadImage(path, name) {
-    const relative = String(path || '').replace(/^\/?user\/images\//, '');
-    const file = await fetch('/user/images/' + encodeURI(relative), { method: 'GET', headers: getRequestHeaders() });
+    const source = String(path || '');
+    // Абсолютная ссылка — например, картинка от внешнего генератора.
+    const remote = /^https?:/i.test(source);
+    const url = remote ? source : '/user/images/' + encodeURI(source.replace(/^\/?user\/images\//, ''));
+    const file = await fetch(url, remote ? { method: 'GET' } : { method: 'GET', headers: getRequestHeaders() });
     if (!file.ok) {
         return null;
     }
@@ -683,7 +686,7 @@ async function uploadCover(file, book) {
     return id;
 }
 
-function bookStore() {
+function bookStore(extra) {
     return createBookStore({
         databaseId: getSettings().bookDb,
         notionRequest,
@@ -700,6 +703,7 @@ function bookStore() {
         readMarker,
         uploadImage,
         coverId: function (book) { return getSettings().covers[book]; },
+        ...(extra || {}),
     });
 }
 
@@ -752,7 +756,20 @@ async function bookEquip({ avatar, file }) {
     if (!settings.bookDb) {
         throw new Error('выбери базу книги');
     }
-    return await bookStore().equip(bookKey(characterByAvatar(avatar), file));
+    const character = characterByAvatar(avatar);
+    return await bookStore({
+        // Главы, нарезанные до поддержки картинок, добирают их по своему диапазону сообщений.
+        imagesFor: async function (chapter) {
+            const marker = chapter.marker || {};
+            const from = Number(marker.from);
+            const to = Number(marker.to);
+            if (!Number.isFinite(from) || !Number.isFinite(to)) {
+                return [];
+            }
+            const messages = usableMessages(await readBookChat(character, file));
+            return extractImages(messages.slice(from, to));
+        },
+    }).equip(bookKey(character, file));
 }
 
 /* ------------------------------------------------------------------ */

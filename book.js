@@ -42,23 +42,25 @@ export function renderRawLog(messages) {
 }
 
 /**
- * Картинки, которые Таверна уже нарисовала к этим сообщениям:
- * маркер `[IMG:✓:/user/images/<персонаж>/<файл>]`. Неудавшиеся не берём.
+ * Картинки, которые Таверна уже нарисовала к этим сообщениям. Два места:
+ * маркер `[IMG:✓:/user/images/<персонаж>/<файл>]` в тексте (неудавшиеся не берём)
+ * и `extra.image` — так их хранит встроенный генератор Таверны.
  */
 export function extractImages(messages) {
     const found = [];
+    const add = (value) => {
+        const path = String(value || '').trim();
+        if (path && !found.some(item => item.path === path)) {
+            found.push({ path, name: path.split('/').pop() });
+        }
+    };
     for (const m of messages || []) {
-        const text = String((m && m.mes) || '');
-        for (const match of text.matchAll(/\[IMG:([^:\]]*):([^\]]+)\]/g)) {
-            if (match[1].trim() !== '✓') {
-                continue;
-            }
-            const path = match[2].trim();
-            const name = path.split('/').pop();
-            if (path && !found.some(item => item.path === path)) {
-                found.push({ path, name });
+        for (const match of String((m && m.mes) || '').matchAll(/\[IMG:([^:\]]*):([^\]]+)\]/g)) {
+            if (match[1].trim() === '✓') {
+                add(match[2]);
             }
         }
+        add(m?.extra?.image);
     }
     return found;
 }
@@ -135,6 +137,7 @@ export async function syncBook(hooks, { character, files, perChapter }) {
     await store.ensureSchema();
     let created = 0;
     let skipped = 0;
+    let pictures = 0;
     for (const file of files) {
         try {
             const messages = usableMessages(await readChat(character, file));
@@ -147,14 +150,16 @@ export async function syncBook(hooks, { character, files, perChapter }) {
             for (const slice of slices) {
                 index++;
                 const chunk = messages.slice(slice.from, slice.to);
+                const images = extractImages(chunk);
                 try {
                     await store.createChapter(book, index, renderRawLog(chunk), {
                         kind: 'chapter',
                         index,
                         from: slice.from,
                         to: slice.to,
-                    }, extractImages(chunk));
+                    }, images);
                     created++;
+                    pictures += images.length;
                 } catch (err) {
                     // Дальше идти нельзя: пропуск сдвинул бы нумерацию и курсор.
                     log?.('error: глава ' + index + ': ' + err.message);
@@ -168,13 +173,16 @@ export async function syncBook(hooks, { character, files, perChapter }) {
                 log?.(consumed > 0 && tail > 0
                     ? file + ': всё нарезано, остался хвост ' + tail + ' сообщ. (на главу нужно ' + perChapter + ')'
                     : file + ': нечего нарезать — сообщений ' + messages.length + ', на главу нужно ' + perChapter);
+            } else {
+                // Без этой строки непонятно, нашлись картинки или их правда нет.
+                log?.(file + ': глав +' + slices.length + ', картинок ' + pictures);
             }
         } catch (err) {
             skipped++;
             log?.('error: ' + file + ': ' + err.message);
         }
     }
-    return { created, skipped, total: files.length };
+    return { created, skipped, pictures, total: files.length };
 }
 
 export async function literalizeBook(hooks, { book, style, redo = false }) {

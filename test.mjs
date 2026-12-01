@@ -117,6 +117,16 @@ const tailRun = await syncBook(tail, { character, files: ['a'], perChapter: 3 })
 check('syncBook: short tail says tail',
     tailRun.created === 0 && tailRun.skipped === 1 && /остался хвост 2/.test(tail.said), tail.said);
 
+// Картинки считаются при нарезке: иначе непонятно, нашлись они или их правда нет.
+const picChat = [
+    { name: 'Luna', mes: 'm0', extra: { image: '/user/images/Luna/p1.jpg' } },
+    { name: 'Luna', mes: 'm1' },
+    { name: 'Luna', mes: 'm2' },
+];
+const picRun = { store: fakeStore(), readChat: async () => picChat, log: () => {} };
+const picSync = await syncBook(picRun, { character, files: ['p'], perChapter: 3 });
+check('syncBook: counts images', picSync.pictures === 1 && picSync.created === 1, JSON.stringify(picSync));
+
 // ---- literalizeBook -------------------------------------------------------
 const store = fakeStore();
 await store.createChapter('Luna.png / a', 1, 'Luna: m0\n\nSelena: m1', { kind: 'chapter', to: 2 });
@@ -244,6 +254,16 @@ const imgMsgs = [
 const pics = extractImages(imgMsgs);
 check('extractImages: only generated ones', pics.length === 1 && pics[0].path === '/user/images/Luna/iig_1.jpg', JSON.stringify(pics));
 check('extractImages: file name', pics[0] && pics[0].name === 'iig_1.jpg');
+
+// Встроенный генератор Таверны пишет картинку в extra.image, а не в текст.
+const sdMsgs = [
+    { name: 'Luna', mes: 'Лунный свет', extra: { image: '/user/images/Luna/sd_1.jpg' } },
+    { name: 'Luna', mes: 'тот же кадр [IMG:✓:/user/images/Luna/sd_1.jpg]', extra: { image: '/user/images/Luna/sd_1.jpg' } },
+    { name: 'Luna', mes: 'без картинки', extra: {} },
+];
+const sdPics = extractImages(sdMsgs);
+check('extractImages: extra.image from built-in generator',
+    sdPics.length === 1 && sdPics[0].name === 'sd_1.jpg', JSON.stringify(sdPics));
 const cleaned = cleanForBook(imgMsgs[0].mes);
 check('cleanForBook: image marker and weather gone', cleaned === 'Привет', cleaned);
 
@@ -338,6 +358,24 @@ const equipped = await equipStore.equip('Luna.png / a');
 const pagePatches = journal.filter(j => j.opts && j.opts.method === 'PATCH' && j.path.startsWith('/pages/'));
 check('equip: icon and cover on existing chapters',
     equipped.done === 2 && pagePatches.length === 2 && JSON.stringify(pagePatches).includes('cover-1'), equipped.done);
+
+// Главы, нарезанные до поддержки картинок, добирают их при оформлении.
+journal.length = 0;
+const backfillStore = createBookStore({
+    ...storeDeps,
+    coverId: () => '',
+    listDatabasePages: async () => pages,
+    readMarker: (page) => ({ kind: 'chapter', index: page.properties['Глава'].number, from: 0, to: 5 }),
+    pageTitle: (page) => page.properties.Name.title[0].plain_text,
+    readSnapshot: async () => ({ kind: 'chapter', raw: 'raw' }),
+    uploadImage: async (path) => 'up-' + path.split('/').pop(),
+    imagesFor: async () => [{ path: '/user/images/K/a.jpg', name: 'a.jpg' }],
+});
+const backfilled = await backfillStore.equip('Luna.png / a');
+const backBlocks = journal.filter(j => j.path.startsWith('/blocks/')).flatMap(j => j.opts.body.children || []);
+check('equip: fills missing images on old chapters',
+    backfilled.done === 2 && backfilled.pictures === 2
+    && backBlocks.filter(b => b.type === 'image').length === 2, JSON.stringify(backfilled));
 
 // ---- summary --------------------------------------------------------------
 console.log(failures ? `\n${failures} failed` : '\nall ok');

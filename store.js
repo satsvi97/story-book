@@ -207,12 +207,15 @@ export function createBookStore(deps) {
     }
 
     /**
-     * Одеть уже созданные главы: иконка и обложка без пересборки текста.
+     * Одеть уже созданные главы: иконка, обложка и добор иллюстраций.
+     * Картинки досылаем только тем главам, где их ещё нет: главы, нарезанные
+     * до поддержки картинок, иначе так и остались бы без иллюстраций.
      */
     async function equip(book) {
         const cover = deps.coverId ? String(deps.coverId(book) || '') : '';
         const chapters = await listChapters(book);
         let done = 0;
+        let pictures = 0;
         for (const chapter of chapters) {
             await notionRequest('/pages/' + chapter.id, {
                 method: 'PATCH',
@@ -221,9 +224,31 @@ export function createBookStore(deps) {
                     ...(cover ? { cover: { type: 'file_upload', file_upload: { id: cover } } } : {}),
                 },
             });
+            if (deps.imagesFor && deps.uploadImage && readSnapshot && replaceSnapshot) {
+                const snapshot = await readSnapshot(chapter.id);
+                const have = (snapshot && snapshot.images) || [];
+                if (!have.length) {
+                    const uploaded = [];
+                    for (const image of await deps.imagesFor(chapter)) {
+                        try {
+                            const id = await deps.uploadImage(image.path, image.name);
+                            if (id) {
+                                uploaded.push(id);
+                            }
+                        } catch (err) {
+                            console.warn('story-book: картинка не загрузилась', image.path, err);
+                        }
+                    }
+                    if (uploaded.length) {
+                        await appendBlocks(chapter.id, imageBlocks(uploaded));
+                        await replaceSnapshot(chapter.id, 'chapter', { raw: (snapshot && snapshot.raw) || '', images: uploaded });
+                        pictures += uploaded.length;
+                    }
+                }
+            }
             done++;
         }
-        return { done };
+        return { done, pictures };
     }
 
     return { ensureSchema, listChapters, createChapter, writeLiterary, equip };
