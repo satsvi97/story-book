@@ -10,7 +10,19 @@ export function bookKey(character, file) {
 }
 
 export function usableMessages(list) {
-    return (list || []).filter(m => m && !m.is_system && typeof m.mes === 'string' && m.mes.trim());
+    return usablePositions(list).map(index => list[index]);
+}
+
+// Индексы «настоящих» сообщений в полном чате: картинки часто лежат в служебных
+// сообщениях между ними, и при нарезке по отфильтрованному списку они бы терялись.
+export function usablePositions(list) {
+    const positions = [];
+    (list || []).forEach((m, index) => {
+        if (m && !m.is_system && typeof m.mes === 'string' && m.mes.trim()) {
+            positions.push(index);
+        }
+    });
+    return positions;
 }
 
 /**
@@ -63,6 +75,18 @@ export function extractImages(messages) {
         add(m?.extra?.image);
     }
     return found;
+}
+
+/**
+ * Картинки одной главы. Границы `from`/`to` — индексы в отфильтрованном списке,
+ * поэтому диапазон берём из полного чата: служебные сообщения с картинками
+ * внутри главы тоже наши.
+ */
+export function extractChapterImages(all, positions, from, to) {
+    const list = all || [];
+    const start = from > 0 ? (positions[from] ?? list.length) : 0;
+    const end = positions[to] ?? list.length;
+    return extractImages(list.slice(start, end));
 }
 
 export function planChapterSlices(messages, perChapter, consumed) {
@@ -140,7 +164,9 @@ export async function syncBook(hooks, { character, files, perChapter }) {
     let pictures = 0;
     for (const file of files) {
         try {
-            const messages = usableMessages(await readChat(character, file));
+            const all = await readChat(character, file);
+            const messages = usableMessages(all);
+            const positions = usablePositions(all);
             const book = bookKey(character, file);
             const existing = await store.listChapters(book);
             // Курсор и номер главы живут в Notion: настройки тут не источник правды.
@@ -150,7 +176,7 @@ export async function syncBook(hooks, { character, files, perChapter }) {
             for (const slice of slices) {
                 index++;
                 const chunk = messages.slice(slice.from, slice.to);
-                const images = extractImages(chunk);
+                const images = extractChapterImages(all, positions, slice.from, slice.to);
                 try {
                     await store.createChapter(book, index, renderRawLog(chunk), {
                         kind: 'chapter',

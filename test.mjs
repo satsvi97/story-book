@@ -3,7 +3,7 @@
  * Run: node book/test.mjs
  */
 
-import { bookKey, usableMessages, renderRawLog, planChapterSlices, parseLiteraryAnswer, looksLikeProse, chapterTitle, cleanForBook, extractImages, explainNotionError } from './book.js';
+import { bookKey, usableMessages, usablePositions, renderRawLog, planChapterSlices, parseLiteraryAnswer, looksLikeProse, chapterTitle, cleanForBook, extractImages, extractChapterImages, explainNotionError } from './book.js';
 import { syncBook, literalizeBook } from './book.js';
 import { createBookStore } from './store.js';
 
@@ -126,6 +126,24 @@ const picChat = [
 const picRun = { store: fakeStore(), readChat: async () => picChat, log: () => {} };
 const picSync = await syncBook(picRun, { character, files: ['p'], perChapter: 3 });
 check('syncBook: counts images', picSync.pictures === 1 && picSync.created === 1, JSON.stringify(picSync));
+
+// Картинка лежит в служебном сообщении внутри главы — нарезка не должна её терять.
+const sysChat = [
+    { name: 'Luna', mes: 'm0' },
+    { name: 'Luna', mes: 'кадр', is_system: true, extra: { image: '/user/images/Luna/s1.jpg' } },
+    { name: 'Luna', mes: 'm1' },
+    { name: 'Luna', mes: 'm2' },
+    { name: 'Luna', mes: 'm3' },
+    { name: 'Luna', mes: 'm4' },
+];
+const sysPositions = usablePositions(sysChat);
+check('usablePositions: system image skipped from slices', sysPositions.length === 5 && sysPositions[1] === 2, JSON.stringify(sysPositions));
+const sysImages = extractChapterImages(sysChat, sysPositions, 0, 5);
+check('extractChapterImages: system message image found', sysImages.length === 1 && sysImages[0].name === 's1.jpg', JSON.stringify(sysImages));
+check('extractChapterImages: next chapter does not repeat it', extractChapterImages(sysChat, sysPositions, 5, 6).length === 0);
+const sysRun = { store: fakeStore(), readChat: async () => sysChat, log: () => {} };
+const sysSync = await syncBook(sysRun, { character, files: ['s'], perChapter: 5 });
+check('syncBook: image inside system message counted', sysSync.pictures === 1, JSON.stringify(sysSync));
 
 // ---- literalizeBook -------------------------------------------------------
 const store = fakeStore();

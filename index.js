@@ -12,7 +12,7 @@
 import { extension_settings, getContext } from '../../../extensions.js';
 import { getRequestHeaders, generateQuietPrompt } from '../../../../script.js';
 import { ConnectionManagerRequestService } from '../../shared.js';
-import { DEFAULT_STYLE, bookKey, syncBook, literalizeBook, explainNotionError, usableMessages, extractImages } from './book.js';
+import { DEFAULT_STYLE, bookKey, syncBook, literalizeBook, explainNotionError, usablePositions, extractChapterImages } from './book.js';
 import { createBookStore } from './store.js';
 import { initBookUi } from './ui.js';
 
@@ -766,8 +766,8 @@ async function bookEquip({ avatar, file }) {
             if (!Number.isFinite(from) || !Number.isFinite(to)) {
                 return [];
             }
-            const messages = usableMessages(await readBookChat(character, file));
-            return extractImages(messages.slice(from, to));
+            const all = await readBookChat(character, file);
+            return extractChapterImages(all, usablePositions(all), from, to);
         },
     }).equip(bookKey(character, file));
 }
