@@ -998,8 +998,11 @@ jQuery(async function () {
             autoRunning = true;
             setBusy(true);
             try {
-                await bookSync({ avatar, files: [chatId] });
+                const result = await bookSync({ avatar, files: [chatId] });
                 autoSeen.set(book, count);
+                if (result.created) {
+                    setStatus('Автонарезка: глав +' + result.created, 'ok');
+                }
                 if (settings.autoLiterize) {
                     await bookLiteralize({ avatar, file: chatId });
                 }
