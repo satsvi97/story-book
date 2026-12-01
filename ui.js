@@ -51,7 +51,14 @@ export function initBookUi(hooks) {
         $profile.val(getSettings().profileId || '');
     }
 
+    let running = false;
+
     async function run(label, action) {
+        // Класс disabled — только вид; без флага двойной клик запускает два прогона разом.
+        if (running) {
+            return;
+        }
+        running = true;
         busy(true);
         progress(label + '...');
         try {
@@ -60,6 +67,7 @@ export function initBookUi(hooks) {
         } catch (err) {
             status(label + ': ' + err.message, 'error');
         } finally {
+            running = false;
             busy(false);
             progress('');
         }

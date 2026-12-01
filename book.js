@@ -132,7 +132,10 @@ export async function syncBook(hooks, { character, files, perChapter }) {
                     throw new Error('нарезка остановилась на главе ' + index + ': ' + err.message);
                 }
             }
-            if (!slices.length) skipped++;
+            if (!slices.length) {
+                skipped++;
+                log?.(file + ': нечего нарезать — сообщений ' + messages.length + ', на главу нужно ' + perChapter);
+            }
         } catch (err) {
             skipped++;
             log?.('error: ' + file + ': ' + err.message);
@@ -145,7 +148,7 @@ export async function literalizeBook(hooks, { book, style, redo = false }) {
     const { store, generate, log } = hooks;
     // redo = переписать заново уже готовые главы новым стилем.
     const chapters = (await store.listChapters(book, { withRaw: true }))
-        .filter(ch => redo ? Boolean(ch.raw) : ch.status === 'raw');
+        .filter(ch => redo ? Boolean(ch.raw) : ch.status === 'сырая');
     let done = 0;
     let failed = 0;
     for (const ch of chapters) {

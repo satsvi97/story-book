@@ -57,7 +57,7 @@ function fakeStore() {
         async ensureSchema() {},
         async listChapters(book) { return pages.filter(p => p.book === book); },
         async createChapter(book, index, raw, marker) {
-            const page = { id: 'p' + pages.length, book, index, raw, marker, status: 'raw', to: marker.to };
+            const page = { id: 'p' + pages.length, book, index, raw, marker, status: 'сырая', to: marker.to };
             pages.push(page);
             return { id: page.id };
         },
@@ -88,9 +88,10 @@ const empty = { store: fakeStore(), readChat: async () => [], log: () => {} };
 const none = await syncBook(empty, { character, files: ['b'], perChapter: 3 });
 check('syncBook: empty chat creates nothing', none.created === 0 && empty.store.pages.length === 0);
 
-const short = { store: fakeStore(), readChat: async () => chat.slice(0, 2), log: () => {} };
+const short = { store: fakeStore(), readChat: async () => chat.slice(0, 2), log: (m) => { short.said = m; }, said: '' };
 const shortRun = await syncBook(short, { character, files: ['c'], perChapter: 3 });
 check('syncBook: short chat creates no page', shortRun.created === 0 && short.store.pages.length === 0);
+check('syncBook: short chat says why', /нечего нарезать/.test(short.said), short.said);
 
 // ---- literalizeBook -------------------------------------------------------
 const store = fakeStore();
@@ -125,7 +126,7 @@ const failing = await literalizeBook({
     log: () => {},
     generate: async () => { throw new Error('model down'); },
 }, { book: 'X / b', style: '' });
-check('literalizeBook: failure keeps chapter raw', failing.failed === 1 && badStore.pages[0].status === 'raw');
+check('literalizeBook: failure keeps chapter raw', failing.failed === 1 && badStore.pages[0].status === 'сырая');
 
 const emptyStore = fakeStore();
 await emptyStore.createChapter('Y / c', 1, 'raw', { kind: 'chapter', to: 1 });
@@ -134,7 +135,7 @@ const blank = await literalizeBook({
     log: () => {},
     generate: async () => '   ',
 }, { book: 'Y / c', style: '' });
-check('literalizeBook: empty answer stays raw', blank.failed === 1 && emptyStore.pages[0].status === 'raw');
+check('literalizeBook: empty answer stays raw', blank.failed === 1 && emptyStore.pages[0].status === 'сырая');
 
 // ---- createBookStore ------------------------------------------------------
 const journal = [];

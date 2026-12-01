@@ -894,6 +894,11 @@ jQuery(async function () {
         if (getSettings().token) {
             refreshDatabaseOptions();
         }
+        // Открыла другой чат — список в панели должен догнать сразу, без перещёлкивания персонажа.
+        const ctx = getContext();
+        ctx.eventSource.on(ctx.eventTypes.CHAT_CHANGED, function () {
+            jQuery('#sb_character').trigger('change');
+        });
         setStatus('Story Book v' + EXT_VERSION + ': готов', 'muted');
         console.log('Story Book: ready v' + EXT_VERSION);
     } catch (err) {
