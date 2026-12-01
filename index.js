@@ -817,7 +817,6 @@ async function loadVersion() {
 }
 
 function bindUi() {
-    void loadVersion();
 
     jQuery('#sb_token')
         .val(getSettings().token)
@@ -908,8 +907,11 @@ jQuery(async function () {
         ctx.eventSource.on(ctx.eventTypes.CHAT_CHANGED, function () {
             jQuery('#sb_character').trigger('change');
         });
-        setStatus('Story Book v' + EXT_VERSION + ': готов', 'muted');
-        console.log('Story Book: ready v' + EXT_VERSION);
+        // Версию печатаем после чтения манифеста, иначе в логе остаётся старая.
+        void loadVersion().then(function () {
+            setStatus('Story Book v' + EXT_VERSION + ': готов', 'muted');
+            console.log('Story Book: ready v' + EXT_VERSION);
+        });
     } catch (err) {
         console.error('Story Book: init failed', err);
     }
