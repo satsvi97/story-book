@@ -178,13 +178,16 @@ export async function syncBook(hooks, { character, files, perChapter }) {
 }
 
 export async function literalizeBook(hooks, { book, style, redo = false }) {
-    const { store, generate, log } = hooks;
+    const { store, generate, log, progress } = hooks;
     // redo = переписать заново уже готовые главы новым стилем.
     const chapters = (await store.listChapters(book, { withRaw: true }))
         .filter(ch => redo ? Boolean(ch.raw) : ch.status === 'сырая');
     let done = 0;
     let failed = 0;
-    for (const ch of chapters) {
+    // Двадцать семь глав по минуте на модель — это полчаса тишины без строчки в логе.
+    if (chapters.length) progress?.('Глав в очереди: ' + chapters.length);
+    for (const [i, ch] of chapters.entries()) {
+        progress?.('Глава ' + (i + 1) + ' из ' + chapters.length + ': жду модель');
         try {
             const parsed = parseLiteraryAnswer(await generate(buildLiteraryPrompt(ch.raw, style || DEFAULT_STYLE)));
             if (!parsed.prose) throw new Error('пустой ответ модели');
@@ -197,7 +200,7 @@ export async function literalizeBook(hooks, { book, style, redo = false }) {
             // Такую главу не сохраняем: лучше сырая, чем оборванная на полуслове. Повтор — после
             // уменьшения размера главы.
             if (!/[.!?…»"”*—\-\s]$/.test(parsed.prose)) {
-                throw new Error('ответ модели оборван по лимиту токенов — глава не сохранена');
+                throw new Error('ответ модели оборван по лимиту токенов — глава не сохранена, уменьши «Сообщений в главе» и повтори');
             }
             await store.writeLiterary(ch.id, {
                 title: chapterTitle(ch.index, parsed.title),
@@ -207,6 +210,7 @@ export async function literalizeBook(hooks, { book, style, redo = false }) {
                 book,
             });
             done++;
+            log?.('глава ' + ch.index + ': переписана (' + (i + 1) + ' из ' + chapters.length + ')');
         } catch (err) {
             failed++;
             log?.('error: глава ' + ch.index + ': ' + err.message);

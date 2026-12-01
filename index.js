@@ -23,7 +23,9 @@ const NOTION_VERSION = '2022-06-28';
 // Глава из пяти сообщений легко упирается в дефолтный лимит ответа: режем её словами модели, а не лимитом.
 // Глава из пяти сообщений редко требует больше 3к токенов, но прозаическая модель
 // с длинными абзацами упиралась в 3000 и обрывала главу на полуслове.
-const CHAPTER_TOKENS = 6000;
+// Глава из десяти сообщений с длинными абзацами упиралась и в 6000: подняли до 8000.
+// Если обрыв повторяется — дело не в лимите, а в размере главы: уменьши «Сообщений в главе».
+const CHAPTER_TOKENS = 8000;
 const defaultSettings = Object.freeze({
     token: '',
     parentPageId: '',
@@ -732,7 +734,12 @@ async function bookLiteralize({ avatar, file, redo = false }) {
     }
 
     return await literalizeBook(
-        { store: bookStore(), generate: bookGenerate, log: function (message) { setStatus(message, 'muted'); } },
+        {
+            store: bookStore(),
+            generate: bookGenerate,
+            log: function (message) { setStatus(message, 'muted'); },
+            progress: function (text) { setProgress(text); },
+        },
         { book: bookKey(characterByAvatar(avatar), file), style: settings.style, redo },
     );
 }
