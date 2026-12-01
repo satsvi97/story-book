@@ -12,7 +12,7 @@
 import { extension_settings, getContext } from '../../../extensions.js';
 import { getRequestHeaders, generateQuietPrompt } from '../../../../script.js';
 import { ConnectionManagerRequestService } from '../../shared.js';
-import { DEFAULT_STYLE, bookKey, syncBook, literalizeBook } from './book.js';
+import { DEFAULT_STYLE, bookKey, syncBook, literalizeBook, explainNotionError } from './book.js';
 import { createBookStore } from './store.js';
 import { initBookUi } from './ui.js';
 
@@ -767,7 +767,7 @@ async function refreshDatabaseOptions() {
         select.val(settings.bookDb || '');
         setStatus('Баз видно: ' + databases.length, 'muted');
     } catch (err) {
-        setStatus('Список баз: ' + err.message, 'error');
+        setStatus('Список баз: ' + explainNotionError(err.message), 'error');
     } finally {
         setBusy(false);
     }
@@ -781,8 +781,11 @@ async function createDatabase() {
     }
     setBusy(true);
     try {
-        const parent = settings.parentPageId
-            ? { type: 'page_id', page_id: settings.parentPageId }
+        // Из «Copy link» прилетает URL — вытаскиваем из него 32 hex-символа, иначе шлём как есть.
+        const hash = String(settings.parentPageId || '').match(/[0-9a-f]{32}/i);
+        const pageId = hash ? hash[0] : settings.parentPageId;
+        const parent = pageId
+            ? { type: 'page_id', page_id: pageId }
             : { type: 'workspace', workspace: true };
         const created = await notionRequest('/databases', {
             method: 'POST',
@@ -798,7 +801,7 @@ async function createDatabase() {
         await refreshDatabaseOptions();
         setStatus('База создана: ' + shortId(created.id), 'ok');
     } catch (err) {
-        setStatus('Создать базу: ' + err.message, 'error');
+        setStatus('Создать базу: ' + explainNotionError(err.message), 'error');
     } finally {
         setBusy(false);
     }

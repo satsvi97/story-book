@@ -3,6 +3,8 @@
  * Вся работа с Notion и моделью приходит из index.js через hooks.
  */
 
+import { explainNotionError } from './book.js';
+
 export function initBookUi(hooks) {
     const { status, progress, busy, getSettings, persist, listCharacters, listChats, sync, literalize, profiles, equip, uploadCover } = hooks;
     const $character = jQuery('#sb_character');
@@ -65,7 +67,7 @@ export function initBookUi(hooks) {
             const result = await action();
             status(label + ': ' + result, 'ok');
         } catch (err) {
-            status(label + ': ' + err.message, 'error');
+            status(label + ': ' + explainNotionError(err.message), 'error');
         } finally {
             running = false;
             busy(false);

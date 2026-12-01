@@ -3,7 +3,7 @@
  * Run: node book/test.mjs
  */
 
-import { bookKey, usableMessages, renderRawLog, planChapterSlices, parseLiteraryAnswer, looksLikeProse, chapterTitle, cleanForBook, extractImages } from './book.js';
+import { bookKey, usableMessages, renderRawLog, planChapterSlices, parseLiteraryAnswer, looksLikeProse, chapterTitle, cleanForBook, extractImages, explainNotionError } from './book.js';
 import { syncBook, literalizeBook } from './book.js';
 import { createBookStore } from './store.js';
 
@@ -58,6 +58,12 @@ check('looksLikeProse: dialogue rejected',
         'Kian: Дела подождут. Ты вчера то же самое говорила, а потом уснула здесь.'].join('\n')) === false);
 check('chapterTitle: with and without name', chapterTitle(3, 'Тихий вечер') === '| 03 | Тихий вечер'
     && chapterTitle(13, '') === '| 13 |');
+check('explainNotionError: bad token explained',
+    /токен/.test(explainNotionError('API token is invalid.')));
+check('explainNotionError: missing page explained',
+    /Connections/.test(explainNotionError('Could not find page with ID: 1')));
+check('explainNotionError: unknown message kept as is',
+    explainNotionError('Notion HTTP 400') === 'Notion HTTP 400');
 
 // ---- syncBook -------------------------------------------------------------
 function fakeStore() {

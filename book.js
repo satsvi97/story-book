@@ -107,6 +107,24 @@ export function looksLikeProse(text) {
     return dialogue < Math.max(2, lines.length / 2);
 }
 
+// Notion отвечает по-английски и без подсказок; новичок на этих трёх ошибках и застревает.
+const NOTION_HINTS = [
+    [/token is invalid|unauthorized|invalid_token/i,
+        'Notion не принял токен. Скопируй Integration Secret целиком: notion.so/my-integrations → твоя интеграция → Internal Integration Secret, затем нажми ⟳'],
+    [/could not find|not found|404/i,
+        'Интеграция не видит эту страницу или базу. Открой её в Notion → ••• → Connections → подключи интеграцию'],
+    [/does not have access|insufficient|forbidden|403/i,
+        'У интеграции нет прав на эту базу. Открой базу в Notion → ••• → Connections → подключи интеграцию'],
+];
+
+export function explainNotionError(message) {
+    const text = String(message || '');
+    for (const [pattern, hint] of NOTION_HINTS) {
+        if (pattern.test(text)) return hint + ' (' + text + ')';
+    }
+    return text;
+}
+
 export function chapterTitle(index, name) {
     const number = String(index).padStart(2, '0');
     return name ? `| ${number} | ${name}` : `| ${number} |`;
