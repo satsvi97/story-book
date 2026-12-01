@@ -6,7 +6,7 @@
 import { explainNotionError } from './book.js';
 
 export function initBookUi(hooks) {
-    const { status, progress, busy, getSettings, persist, listCharacters, listChats, sync, literalize, profiles, equip, uploadCover } = hooks;
+    const { status, progress, busy, getSettings, persist, listCharacters, listChats, currentChatId, sync, literalize, profiles, equip, uploadCover } = hooks;
     const $character = jQuery('#sb_character');
     const $chat = jQuery('#sb_chat');
     const $profile = jQuery('#sb_profile');
@@ -21,8 +21,18 @@ export function initBookUi(hooks) {
             return;
         }
         try {
+            // Открытый в Таверне чат выбираем сами: иначе панель стоит на другом,
+            // а литерализация отказывается работать при визуально верном выборе.
+            const open = String(currentChatId() || '');
+            let chosen = '';
             for (const file of await listChats(avatar)) {
                 $chat.append(jQuery('<option>').val(file).text(file));
+                if (file === open) {
+                    chosen = file;
+                }
+            }
+            if (chosen) {
+                $chat.val(chosen);
             }
         } catch (err) {
             status('Не удалось прочитать список чатов: ' + err.message, 'error');

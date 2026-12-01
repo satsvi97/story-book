@@ -723,8 +723,12 @@ async function bookLiteralize({ avatar, file, redo = false }) {
     if (!settings.bookDb) {
         throw new Error('выбери базу книги');
     }
-    if (String(getContext().chatId || '') !== String(file)) {
-        throw new Error('открой этот чат в Таверне и повтори');
+    // Сравниваем без расширения и лишних пробелов: в списке чатов имя может прийти с .jsonl.
+    const openChat = String(getContext().chatId || '').replace(/\.jsonl$/i, '').trim();
+    const wanted = String(file || '').replace(/\.jsonl$/i, '').trim();
+    if (openChat !== wanted) {
+        throw new Error('в Таверне открыт чат «' + (openChat || 'ни одного')
+            + '», а в панели выбран «' + (wanted || 'ничего') + '» — открой нужный чат и повтори');
     }
 
     return await literalizeBook(
@@ -896,6 +900,9 @@ jQuery(async function () {
                 const chats = await listCharacterChats(characterByAvatar(avatar));
                 return chats.map(chatFileName);
             },
+            currentChatId: function () {
+                return String(getContext().chatId || '');
+            },
             sync: bookSync,
             literalize: bookLiteralize,
             equip: bookEquip,
@@ -907,10 +914,19 @@ jQuery(async function () {
         if (getSettings().token) {
             refreshDatabaseOptions();
         }
-        // Открыла другой чат — список в панели должен догнать сразу, без перещёлкивания персонажа.
+        // Открыла другой чат — панель должна догнать сразу, иначе литерализация
+        // упирается в проверку «открой этот чат» при визуально верном выборе.
         const ctx = getContext();
         ctx.eventSource.on(ctx.eventTypes.CHAT_CHANGED, function () {
-            jQuery('#sb_character').trigger('change');
+            const now = getContext();
+            const avatar = now.characters && now.characters[now.characterId]
+                ? now.characters[now.characterId].avatar
+                : '';
+            const pick = jQuery('#sb_character');
+            if (avatar && pick.val() !== avatar && pick.find('option[value="' + avatar + '"]').length) {
+                pick.val(avatar);
+            }
+            pick.trigger('change');
         });
         // Версию печатаем после чтения манифеста, иначе в логе остаётся старая.
         void loadVersion().then(function () {
