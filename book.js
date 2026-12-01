@@ -163,7 +163,11 @@ export async function syncBook(hooks, { character, files, perChapter }) {
             }
             if (!slices.length) {
                 skipped++;
-                log?.(file + ': нечего нарезать — сообщений ' + messages.length + ', на главу нужно ' + perChapter);
+                // Хвост короче главы — это норма, а не ошибка: не путать с «чат ещё не нарезан».
+                const tail = messages.length - consumed;
+                log?.(consumed > 0 && tail > 0
+                    ? file + ': всё нарезано, остался хвост ' + tail + ' сообщ. (на главу нужно ' + perChapter + ')'
+                    : file + ': нечего нарезать — сообщений ' + messages.length + ', на главу нужно ' + perChapter);
             }
         } catch (err) {
             skipped++;

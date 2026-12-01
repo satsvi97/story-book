@@ -109,6 +109,14 @@ const shortRun = await syncBook(short, { character, files: ['c'], perChapter: 3 
 check('syncBook: short chat creates no page', shortRun.created === 0 && short.store.pages.length === 0);
 check('syncBook: short chat says why', /нечего нарезать/.test(short.said), short.said);
 
+// Всё нарезано, но остался хвост короче главы — это не «нечего нарезать».
+const tailStore = fakeStore();
+await tailStore.createChapter('Luna.png / a', 1, 'raw', { kind: 'chapter', index: 1, to: 2 });
+const tail = { store: tailStore, readChat: async () => [0, 1, 2, 3].map(i => ({ name: 'Luna', mes: 'm' + i })), log: (m) => { tail.said = m; }, said: '' };
+const tailRun = await syncBook(tail, { character, files: ['a'], perChapter: 3 });
+check('syncBook: short tail says tail',
+    tailRun.created === 0 && tailRun.skipped === 1 && /остался хвост 2/.test(tail.said), tail.said);
+
 // ---- literalizeBook -------------------------------------------------------
 const store = fakeStore();
 await store.createChapter('Luna.png / a', 1, 'Luna: m0\n\nSelena: m1', { kind: 'chapter', to: 2 });
