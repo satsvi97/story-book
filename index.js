@@ -17,7 +17,7 @@ import { createBookStore } from './store.js';
 import { initBookUi } from './ui.js';
 
 const MODULE_NAME = 'story-book';
-const EXT_VERSION = '0.1.0';
+let EXT_VERSION = '0.1.0';
 const NOTION_API = 'https://api.notion.com/v1';
 const NOTION_VERSION = '2022-06-28';
 // Глава из пяти сообщений легко упирается в дефолтный лимит ответа: режем её словами модели, а не лимитом.
@@ -807,8 +807,18 @@ async function createDatabase() {
 /* Подключение UI                                                      */
 /* ------------------------------------------------------------------ */
 
-function bindUi() {
+async function loadVersion() {
+    try {
+        const res = await fetch(new URL('./manifest.json', import.meta.url));
+        EXT_VERSION = (await res.json()).version || EXT_VERSION;
+    } catch {
+        /* манифест недоступен — остаётся версия из сборки */
+    }
     jQuery('#sb_version').text('v' + EXT_VERSION);
+}
+
+function bindUi() {
+    void loadVersion();
 
     jQuery('#sb_token')
         .val(getSettings().token)
