@@ -200,7 +200,11 @@ export async function literalizeBook(hooks, { book, style, redo = false }) {
             // Такую главу не сохраняем: лучше сырая, чем оборванная на полуслове. Повтор — после
             // уменьшения размера главы.
             if (!/[.!?…»"”*—\-\s]$/.test(parsed.prose)) {
-                throw new Error('ответ модели оборван по лимиту токенов — глава не сохранена, уменьши «Сообщений в главе» и повтори');
+            if (!/[.!?…»"”*—\-\s]$/.test(parsed.prose)) {
+                const tail = parsed.prose.trim().slice(-60).replace(/\s+/g, ' ');
+                throw new Error('ответ модели оборван по лимиту токенов — глава не сохранена, уменьши «Сообщений в главе» и повтори'
+                    + ' [' + parsed.prose.length + ' симв., конец: «' + tail + '»]');
+            }
             }
             await store.writeLiterary(ch.id, {
                 title: chapterTitle(ch.index, parsed.title),
