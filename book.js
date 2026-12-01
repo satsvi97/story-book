@@ -96,6 +96,17 @@ export function parseLiteraryAnswer(text) {
     return { title: '', prose };
 }
 
+// Ролевые модели вместо главы часто продолжают сцену репликами. Заголовка в
+// таком ответе нет, поэтому без него проверяем, что это вообще проза.
+const DIALOGUE_LINE = /^[\p{L}][\p{L}\p{N} _.()-]{0,30}:\s/u;
+
+export function looksLikeProse(text) {
+    const lines = String(text || '').trim().split(/\n+/).map(l => l.trim()).filter(Boolean);
+    if (!lines.length || lines.join(' ').length < 300) return false;
+    const dialogue = lines.filter(l => DIALOGUE_LINE.test(l)).length;
+    return dialogue < Math.max(2, lines.length / 2);
+}
+
 export function chapterTitle(index, name) {
     const number = String(index).padStart(2, '0');
     return name ? `| ${number} | ${name}` : `| ${number} |`;
@@ -155,6 +166,11 @@ export async function literalizeBook(hooks, { book, style, redo = false }) {
         try {
             const parsed = parseLiteraryAnswer(await generate(buildLiteraryPrompt(ch.raw, style || DEFAULT_STYLE)));
             if (!parsed.prose) throw new Error('пустой ответ модели');
+            // Без заголовка ответ мог быть просто продолжением сцены — так делают
+            // ролевые модели. Такую главу не сохраняем, иначе в книге окажется диалог.
+            if (!parsed.title && !looksLikeProse(parsed.prose)) {
+                throw new Error('ответ модели не похож на главу — похоже, продолжила сцену');
+            }
             // Оборванный текст видно только по последнему символу: модель упёрлась в лимит токенов.
             if (!/[.!?…»"”*—\-\s]$/.test(parsed.prose)) {
                 log?.('warning: глава ' + ch.index + ' обрезана — увеличь лимит ответа модели');

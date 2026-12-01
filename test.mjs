@@ -3,7 +3,7 @@
  * Run: node book/test.mjs
  */
 
-import { bookKey, usableMessages, renderRawLog, planChapterSlices, parseLiteraryAnswer, chapterTitle, cleanForBook, extractImages } from './book.js';
+import { bookKey, usableMessages, renderRawLog, planChapterSlices, parseLiteraryAnswer, looksLikeProse, chapterTitle, cleanForBook, extractImages } from './book.js';
 import { syncBook, literalizeBook } from './book.js';
 import { createBookStore } from './store.js';
 
@@ -46,6 +46,16 @@ const parsed = parseLiteraryAnswer(answer);
 check('parseLiteraryAnswer: title', parsed.title === 'Тихий вечер', parsed.title);
 check('parseLiteraryAnswer: preamble dropped', parsed.prose === 'Она вошла. Он поднял взгляд.', parsed.prose);
 check('parseLiteraryAnswer: no title line', parseLiteraryAnswer('Просто текст.').title === '');
+
+const prose300 = 'Она вошла в комнату, и свет свечей дрогнул. '.repeat(8);
+check('looksLikeProse: prose accepted', looksLikeProse(prose300) === true);
+check('looksLikeProse: too short rejected', looksLikeProse('Она вошла. Он поднял взгляд.') === false);
+check('looksLikeProse: dialogue rejected',
+    looksLikeProse(['Kian: Спал как ребёнок. А теперь чай, иди сюда, садись рядом.',
+        'Селена: Тогда наливай, только не ошпарься, ты вечно спешишь.',
+        'Kian: Уже наливаю, не торопись, у нас весь вечер впереди.',
+        'Селена: Весь вечер — это громко сказано, у меня дела. К тому же рано темнеет.',
+        'Kian: Дела подождут. Ты вчера то же самое говорила, а потом уснула здесь.'].join('\n')) === false);
 check('chapterTitle: with and without name', chapterTitle(3, 'Тихий вечер') === '| 03 | Тихий вечер'
     && chapterTitle(13, '') === '| 13 |');
 
@@ -136,6 +146,24 @@ const blank = await literalizeBook({
     generate: async () => '   ',
 }, { book: 'Y / c', style: '' });
 check('literalizeBook: empty answer stays raw', blank.failed === 1 && emptyStore.pages[0].status === 'сырая');
+
+const proseStore = fakeStore();
+await proseStore.createChapter('G / d', 1, 'raw', { kind: 'chapter', to: 1 });
+const sceneChat = await literalizeBook({
+    store: proseStore,
+    log: () => {},
+    generate: async () => 'Kian: Спал как ребёнок. А теперь чай, иди сюда, садись рядом.\nСелена: Тогда наливай, только не ошпарься.',
+}, { book: 'G / d', style: '' });
+check('literalizeBook: scene continuation stays raw', sceneChat.failed === 1 && proseStore.pages[0].status === 'сырая');
+
+const plainStore = fakeStore();
+await plainStore.createChapter('P / e', 1, 'raw', { kind: 'chapter', to: 1 });
+const plainLong = await literalizeBook({
+    store: plainStore,
+    log: () => {},
+    generate: async () => prose300,
+}, { book: 'P / e', style: '' });
+check('literalizeBook: prose without title accepted', plainLong.done === 1 && plainStore.pages[0].status === 'done');
 
 // ---- createBookStore ------------------------------------------------------
 const journal = [];

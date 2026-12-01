@@ -253,15 +253,14 @@ function headingBlock(text) {
 }
 
 function paragraphBlock(text, italic) {
+    const marks = italic ? { italic: true, color: 'gray' } : undefined;
     return {
         object: 'block',
         type: 'paragraph',
         paragraph: {
-            rich_text: [{
-                type: 'text',
-                text: { content: String(text).slice(0, 1900) },
-                annotations: italic ? { italic: true, color: 'gray' } : undefined,
-            }],
+            // Абзац из 1900+ символов раньше молча терял хвост: один rich_text
+            // держит 2000, поэтому длинный текст режем на части, а не обрезаем.
+            rich_text: richText(text).map(part => ({ ...part, annotations: marks })),
         },
     };
 }
