@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="280" viewBox="0 0 1200 280" role="img" aria-label="Story Book — SillyTavern to Notion">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#171120"/>
+      <stop offset="1" stop-color="#2b2036"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#e8d5a3" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#e8d5a3" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c9a86a"/>
+      <stop offset="0.5" stop-color="#f3e6c4"/>
+      <stop offset="1" stop-color="#c9a86a"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="280" fill="url(#sky)"/>
+  <circle cx="960" cy="70" r="180" fill="url(#glow)"/>
+  <circle cx="960" cy="70" r="42" fill="#f3e6c4" opacity="0.9"/>
+  <circle cx="978" cy="58" r="38" fill="#1c1526" opacity="0.95"/>
+
+  <g fill="#f3e6c4">
+    <circle cx="120" cy="52" r="2" opacity="0.7"/>
+    <circle cx="210" cy="96" r="1.4" opacity="0.5"/>
+    <circle cx="300" cy="40" r="1.8" opacity="0.6"/>
+    <circle cx="420" cy="78" r="1.2" opacity="0.45"/>
+    <circle cx="520" cy="34" r="2.2" opacity="0.7"/>
+    <circle cx="650" cy="66" r="1.4" opacity="0.5"/>
+    <circle cx="760" cy="38" r="1.8" opacity="0.55"/>
+    <circle cx="1080" cy="120" r="1.6" opacity="0.5"/>
+    <circle cx="1120" cy="48" r="2" opacity="0.6"/>
+    <circle cx="90" cy="150" r="1.4" opacity="0.4"/>
+    <circle cx="340" cy="160" r="1.2" opacity="0.35"/>
+    <circle cx="700" cy="150" r="1.6" opacity="0.4"/>
+  </g>
+
+  <g opacity="0.9">
+    <text x="600" y="78" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="26" fill="#c9a86a" letter-spacing="10">✦ ✦ ✦</text>
+    <text x="600" y="150" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="64" font-weight="bold" letter-spacing="6" fill="url(#gold)">STORY BOOK</text>
+    <text x="600" y="196" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="24" letter-spacing="4" fill="#b8a7c8">SillyTavern → Notion</text>
+    <text x="600" y="236" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="15" letter-spacing="3" fill="#8d7f9c">нарезает переписку в главы книги и переписывает их в прозу</text>
+  </g>
+
+  <rect x="0" y="272" width="1200" height="8" fill="#c9a86a" opacity="0.25"/>
+</svg>
