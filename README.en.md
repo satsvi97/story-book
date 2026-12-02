@@ -112,6 +112,12 @@ If chapters were sliced earlier and have no images, press **Оформить с�
 
 ## ✦ What it looks like in Notion
 
+<p align="center">
+  <img src="assets/screenshot-notion.jpg" alt="A book gallery in Notion: every chapter has its own cover and finished text" width="92%">
+</p>
+
+<p align="center"><i>The book gallery: each chapter is a card with a cover and finished prose. The images at the sides came from the chat.</i></p>
+
 One database, one page per chapter:
 
 | Title | Book | Chapter | Status |
