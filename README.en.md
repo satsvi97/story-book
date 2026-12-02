@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="✦ Story Book ✦ — SillyTavern → Notion" width="100%">
+  <img src="assets/cover.jpg" alt="✦ Story Book ✦ — SillyTavern → Notion" width="62%">
 </p>
 
 <p align="center">
