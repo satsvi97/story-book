@@ -1030,4 +1030,15 @@ jQuery(async function () {
     } catch (err) {
         console.error('Story Book: init failed', err);
     }
+
+    /* ✦ Selena's Hub — необязательная надстройка: без hub.js всё работает как обычно. */
+    try {
+        await import('./hub.js');
+        window.SelenaHub?.register({
+            id: 'story-book',
+            name: 'Story Book',
+            icon: '📖',
+            description: 'Книга истории чата в Notion',
+        });
+    } catch (e) { /* хаб недоступен */ }
 });
