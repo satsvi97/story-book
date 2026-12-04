@@ -142,6 +142,10 @@
         lifted = { node: block, parent: block.parentNode, next: block.nextSibling };
         dlg.querySelector('.shub-panel-title').textContent = '✦ ' + (entry.name || entry.id);
         dlg.querySelector('.shub-panel-body').appendChild(block);
+        // Панели ST часто свёрнуты — разворачиваем, иначе в окне один заголовок.
+        const toggle = block.querySelector('.inline-drawer-toggle');
+        const content = block.querySelector('.inline-drawer-content');
+        if (toggle && content && getComputedStyle(content).display === 'none') toggle.click();
         dlg.showModal();
     }
 
