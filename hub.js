@@ -41,8 +41,8 @@
     const STYLE = `
     #${BUTTON_ID} { cursor: pointer; padding: 0 4px; font-size: .85em; line-height: 1; opacity: .55; order: 99; align-self: center; transition: opacity .15s, transform .15s; }
     #${BUTTON_ID}:hover { opacity: 1; transform: scale(1.08); }
-    /* <dialog> живёт в top layer: не зависит от transform и z-index родителей —
-       поэтому окно не уезжает вверх на мобильных темах. */
+    /* подсветка блока в шторке — живёт вне модалки */
+    .shub-flash { outline: 2px solid rgba(210,190,255,.75); outline-offset: 2px; border-radius: 8px; }
     #${MODAL_ID} { display: none; margin: 0; padding: 0; border: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; background: transparent; color: inherit; }
     #${MODAL_ID}[open] { display: flex; align-items: center; justify-content: center; }
     #${MODAL_ID}::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(3px); }
@@ -79,6 +79,35 @@
     function openDrawer() {
         const btn = document.getElementById('extensions-settings-button');
         if (btn && !btn.classList.contains('openDrawer')) btn.click();
+    }
+
+    // Находит блок настроек расширения в шторке: по имени или id в тексте.
+    function findSettingsBlock(entry) {
+        const roots = ['extensions_settings2', 'extensions_settings']
+            .map((id) => document.getElementById(id))
+            .filter(Boolean);
+        const needles = [entry.name, entry.id].filter(Boolean).map((s) => String(s).toLowerCase());
+        for (const root of roots) {
+            for (const kid of root.children) {
+                const text = (kid.textContent || '').toLowerCase();
+                if (needles.some((n) => text.includes(n))) return kid;
+            }
+        }
+        return null;
+    }
+
+    // Открывает шторку и подсвечивает нужный блок — иначе клик выглядит как «ничего не произошло».
+    function revealExtension(entry) {
+        openDrawer();
+        const block = findSettingsBlock(entry);
+        if (!block) return;
+        setTimeout(() => {
+            try {
+                block.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                block.classList.add('shub-flash');
+                setTimeout(() => block.classList.remove('shub-flash'), 1200);
+            } catch (e) { /* ignore */ }
+        }, 250);
     }
 
     // Неоткрытое расширение не запускаем — копируем на него ссылку.
@@ -136,11 +165,11 @@
                     if (reg && typeof reg.open === 'function') {
                         try { reg.open(); } catch (e) { console.error('[selena-hub]', e); }
                     } else {
-                        openDrawer();
+                        revealExtension(item);
                     }
                 } else if (item.present) {
                     close();
-                    openDrawer();
+                    revealExtension(item);
                 } else if (item.repo) {
                     const ok = await copyLink(item.repo);
                     if (!ok) {
