@@ -24,6 +24,7 @@
     const CATALOG_URL = 'https://raw.githubusercontent.com/satsvi97/selena-hub/main/catalog.json';
     const BUTTON_ID = 'selena_hub_button';
     const MODAL_ID = 'selena_hub_modal';
+    const PANEL_ID = 'selena_hub_panel';
 
     // Встроенная копия каталога: работает без сети и до первого fetch.
     const BUILTIN_CATALOG = [
@@ -43,13 +44,19 @@
     #${BUTTON_ID}:hover { opacity: 1; transform: scale(1.08); }
     /* подсветка блока в шторке — живёт вне модалки */
     .shub-flash { outline: 2px solid rgba(210,190,255,.75); outline-offset: 2px; border-radius: 8px; }
+    #${PANEL_ID} { display: none; margin: 0; padding: 0; border: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; background: transparent; color: inherit; }
+    #${PANEL_ID}[open] { display: flex; align-items: center; justify-content: center; }
+    #${PANEL_ID}::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(3px); }
+    #${PANEL_ID} .shub-panel-card { width: min(640px, 94vw); max-height: 88dvh; display: flex; flex-direction: column; border-radius: 14px; background: rgba(22,20,28,.98); color: rgb(232,228,240); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 18px 50px rgba(0,0,0,.5); }
+    #${PANEL_ID} .shub-panel-body { padding: 4px 16px 18px; overflow: auto; }
     #${MODAL_ID} { display: none; margin: 0; padding: 0; border: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; background: transparent; color: inherit; }
     #${MODAL_ID}[open] { display: flex; align-items: center; justify-content: center; }
     #${MODAL_ID}::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(3px); }
     #${MODAL_ID} .shub-card { width: min(520px, 92vw); max-height: 80dvh; overflow: auto; border-radius: 14px; padding: 14px 16px 18px; background: rgba(22,20,28,.97); color: rgb(232,228,240); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 18px 50px rgba(0,0,0,.5); }
-    #${MODAL_ID} .shub-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-size: 1.05em; letter-spacing: .04em; }
-    #${MODAL_ID} .shub-close { cursor: pointer; opacity: .6; font-size: 1.3em; line-height: 1; padding: 0 4px; }
-    #${MODAL_ID} .shub-close:hover { opacity: 1; }
+    .shub-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-size: 1.05em; letter-spacing: .04em; }
+    #${PANEL_ID} .shub-head { padding: 14px 16px 0; }
+    .shub-close { cursor: pointer; opacity: .6; font-size: 1.3em; line-height: 1; padding: 0 4px; }
+    .shub-close:hover { opacity: 1; }
     #${MODAL_ID} .shub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
     #${MODAL_ID} .shub-item { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04); color: inherit; font: inherit; text-align: left; cursor: pointer; }
     #${MODAL_ID} .shub-item .shub-icon { font-size: 1.6em; line-height: 1; }
@@ -96,18 +103,46 @@
         return null;
     }
 
-    // Открывает шторку и подсвечивает нужный блок — иначе клик выглядит как «ничего не произошло».
-    function revealExtension(entry) {
-        openDrawer();
-        const block = findSettingsBlock(entry);
-        if (!block) return;
-        setTimeout(() => {
+    // Открывает панель расширения: его блок настроек временно переезжает в диалог.
+    let panel = null;
+    let lifted = null;
+
+    function ensurePanel() {
+        if (panel) return panel;
+        panel = document.createElement('dialog');
+        panel.id = PANEL_ID;
+        panel.innerHTML = `<div class="shub-panel-card"><div class="shub-head"><span class="shub-panel-title"></span><span class="shub-close">×</span></div><div class="shub-panel-body"></div></div>`;
+        document.body.appendChild(panel);
+        panel.querySelector('.shub-close').addEventListener('click', () => panel.close());
+        panel.addEventListener('click', (e) => { if (e.target === panel) panel.close(); });
+        panel.addEventListener('close', restoreLifted);
+        return panel;
+    }
+
+    // Вернуть блок на место в шторке — без этого расширение останется без настроек до перезагрузки.
+    function restoreLifted() {
+        if (!lifted) return;
+        const { node, parent, next } = lifted;
+        lifted = null;
+        if (!parent) return;
+        parent.insertBefore(node, next && next.parentNode === parent ? next : null);
+    }
+
+    function openExtensionPanel(entry) {
+        const reg = registry.get(entry.id);
+        if (reg && typeof reg.open === 'function') {
             try {
-                block.scrollIntoView({ block: 'center', behavior: 'smooth' });
-                block.classList.add('shub-flash');
-                setTimeout(() => block.classList.remove('shub-flash'), 1200);
-            } catch (e) { /* ignore */ }
-        }, 250);
+                if (reg.open() !== false) return;
+            } catch (e) { console.error('[selena-hub]', e); }
+        }
+        const block = findSettingsBlock(entry);
+        if (!block) { openDrawer(); return; }
+        const dlg = ensurePanel();
+        restoreLifted();
+        lifted = { node: block, parent: block.parentNode, next: block.nextSibling };
+        dlg.querySelector('.shub-panel-title').textContent = '✦ ' + (entry.name || entry.id);
+        dlg.querySelector('.shub-panel-body').appendChild(block);
+        dlg.showModal();
     }
 
     // Неоткрытое расширение не запускаем — копируем на него ссылку.
@@ -159,17 +194,9 @@
             desc.textContent = item.description || '';
             el.append(icon, name, desc);
             el.addEventListener('click', async () => {
-                if (item.installed) {
+                if (item.installed || item.present) {
                     close();
-                    const reg = registry.get(item.id);
-                    if (reg && typeof reg.open === 'function') {
-                        try { reg.open(); } catch (e) { console.error('[selena-hub]', e); }
-                    } else {
-                        revealExtension(item);
-                    }
-                } else if (item.present) {
-                    close();
-                    revealExtension(item);
+                    openExtensionPanel(item);
                 } else if (item.repo) {
                     const ok = await copyLink(item.repo);
                     if (!ok) {
