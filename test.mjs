@@ -246,7 +246,28 @@ const notionStore = createBookStore(storeDeps);
 await notionStore.ensureSchema();
 const patch = journal.find(j => j.opts && j.opts.method === 'PATCH' && j.path === '/databases/db1');
 check('ensureSchema: adds missing properties',
-    patch && ['Книга', 'Глава', 'Статус'].every(name => JSON.stringify(patch.opts.body).includes(name)));
+    patch && ['Книга', 'Глава', 'Статус', 'Фандом'].every(name => JSON.stringify(patch.opts.body).includes(name)));
+
+journal.length = 0;
+const fandomStore = createBookStore({
+    ...storeDeps,
+    fandomFor: (book) => book === 'Luna.png / a' ? 'Гарри Поттер' : '',
+});
+await fandomStore.ensureSchema();
+journal.length = 0;
+const createdWithFandom = await fandomStore.createChapter('Luna.png / a', 1, 'Luna: m0', { kind: 'chapter', index: 1, to: 1 });
+const fandomBody = JSON.stringify(journal.find(j => j.path === '/pages').opts.body);
+check('createChapter: fandom set', fandomBody.includes('"Фандом"') && fandomBody.includes('Гарри Поттер'), fandomBody);
+
+journal.length = 0;
+const createdNoFandom = await fandomStore.createChapter('Other.png / b', 1, 'Other: m0', { kind: 'chapter', index: 1, to: 1 });
+const noFandomBody = JSON.stringify(journal.find(j => j.path === '/pages').opts.body);
+check('createChapter: no fandom for other book', !noFandomBody.includes('"Фандом"'), noFandomBody);
+
+journal.length = 0;
+await fandomStore.writeLiterary('newpage', { title: 'Глава 1. Ночь', prose: 'Текст.', raw: 'Luna: m0', book: 'Luna.png / a' });
+const patchBody = JSON.stringify(journal.find(j => j.opts && j.opts.method === 'PATCH' && j.path.startsWith('/pages/')).opts.body);
+check('writeLiterary: fandom set', patchBody.includes('"Фандом"') && patchBody.includes('Гарри Поттер'), patchBody);
 
 journal.length = 0;
 const created = await notionStore.createChapter('Luna.png / a', 1, 'Luna: m0', { kind: 'chapter', index: 1, to: 1 });
@@ -356,6 +377,18 @@ const readingStore = createBookStore({
 const chapters = await readingStore.listChapters('Luna.png / a');
 check('listChapters: filters by book', chapters.length === 2 && chapters[0].id === 'x1');
 check('listChapters: cursor and status', chapters[0].to === 5 && chapters[1].status === 'литерализована');
+check('listChapters: fandom field', chapters[0].fandom === '' && chapters[1].fandom === '');
+const fandomPages = [
+    { id: 'f1', properties: { Name: { title: [{ plain_text: 'Глава 1' }] }, Книга: { select: { name: 'Luna.png / a' } }, Глава: { number: 1 }, Статус: { select: { name: 'сырая' } }, Фандом: { select: { name: 'Гарри Поттер' } } } },
+];
+const fandomReadingStore = createBookStore({
+    ...storeDeps,
+    listDatabasePages: async () => fandomPages,
+    readMarker: (page) => ({ kind: 'chapter', index: page.properties['Глава'].number, from: 0, to: page.properties['Глава'].number * 5 }),
+    pageTitle: (page) => page.properties.Name.title[0].plain_text,
+});
+const fandomChapters = await fandomReadingStore.listChapters('Luna.png / a');
+check('listChapters: reads fandom from page', fandomChapters.length === 1 && fandomChapters[0].fandom === 'Гарри Поттер', JSON.stringify(fandomChapters));
 check('listChapters: raw only on demand', chapters[0].raw === undefined
     && (await readingStore.listChapters('Luna.png / a', { withRaw: true }))[0].raw === 'raw-x1');
 
@@ -387,6 +420,20 @@ const equipped = await equipStore.equip('Luna.png / a');
 const pagePatches = journal.filter(j => j.opts && j.opts.method === 'PATCH' && j.path.startsWith('/pages/'));
 check('equip: icon and cover on existing chapters',
     equipped.done === 2 && pagePatches.length === 2 && JSON.stringify(pagePatches).includes('cover-1'), equipped.done);
+
+journal.length = 0;
+const fandomEquipStore = createBookStore({
+    ...storeDeps,
+    coverId: () => '',
+    fandomFor: (book) => book === 'Luna.png / a' ? 'Гарри Поттер' : '',
+    listDatabasePages: async () => pages,
+    readMarker: (page) => ({ kind: 'chapter', index: page.properties['Глава'].number, from: 0, to: 5 }),
+    pageTitle: (page) => page.properties.Name.title[0].plain_text,
+});
+const fandomEquipped = await fandomEquipStore.equip('Luna.png / a');
+const fandomPagePatches = journal.filter(j => j.opts && j.opts.method === 'PATCH' && j.path.startsWith('/pages/'));
+check('equip: fandom set on existing chapters',
+    fandomEquipped.done === 2 && fandomPagePatches.length === 2 && JSON.stringify(fandomPagePatches).includes('"Фандом"') && JSON.stringify(fandomPagePatches).includes('Гарри Поттер'), fandomEquipped.done);
 
 // Главы, нарезанные до поддержки картинок, добирают их при оформлении.
 journal.length = 0;

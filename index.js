@@ -33,7 +33,11 @@ const defaultSettings = Object.freeze({
     perChapter: 5,
     style: DEFAULT_STYLE,
     profileId: '',
+    // Затемнение под модальными окнами (фандом, обрезка обложки): 0 — прозрачно, 1 — плотно.
+    overlayOpacity: 0.55,
     covers: {},
+    // Фандом на книгу (персонаж + чат), для сортировки книг в Notion.
+    fandoms: {},
     // Во время игры: сами нарезаем новые главы и, если попросили, сразу литерализуем.
     autoSlice: false,
     autoLiterize: false,
@@ -711,6 +715,7 @@ function bookStore(extra) {
         readMarker,
         uploadImage,
         coverId: function (book) { return getSettings().covers[book]; },
+        fandomFor: function (book) { return getSettings().fandoms[book]; },
         ...(extra || {}),
     });
 }
@@ -789,6 +794,27 @@ async function bookEquip({ avatar, file }) {
 /* ------------------------------------------------------------------ */
 /* База                                                                */
 /* ------------------------------------------------------------------ */
+
+/**
+ * Досоздаёт недостающие свойства базы (Книга, Глава, Статус, Фандом, Sync),
+ * чтобы «Фандом» появился в фильтрах Notion сразу после выбора базы,
+ * а не только после первой нарезки.
+ */
+async function ensureBookSchema() {
+    const settings = getSettings();
+    if (!settings.token || !settings.bookDb) {
+        return false;
+    }
+    try {
+        await bookStore().ensureSchema();
+        setStatus('Свойства базы проверены (включая «Фандом») — фильтры в Notion доступны', 'muted');
+        return true;
+    } catch (err) {
+        setStatus('Схема базы: ' + explainNotionError(err.message), 'error');
+        return false;
+    }
+}
+
 async function refreshDatabaseOptions() {
     const settings = getSettings();
     if (!settings.token) {
@@ -808,6 +834,9 @@ async function refreshDatabaseOptions() {
         }
         select.val(settings.bookDb || '');
         setStatus('Баз видно: ' + databases.length, 'muted');
+        if (settings.bookDb) {
+            await ensureBookSchema();
+        }
     } catch (err) {
         setStatus('Список баз: ' + explainNotionError(err.message), 'error');
     } finally {
@@ -886,9 +915,17 @@ function bindUi() {
         jQuery(this).text(hidden ? 'Hide' : 'Show');
     });
 
-    jQuery('#sb_db').on('change', function () {
+    jQuery('#sb_db').on('change', async function () {
         getSettings().bookDb = String(jQuery(this).val() || '');
         persist();
+        if (getSettings().bookDb) {
+            setBusy(true);
+            try {
+                await ensureBookSchema();
+            } finally {
+                setBusy(false);
+            }
+        }
     });
 
     jQuery('#sb_refresh').on('click', refreshDatabaseOptions);

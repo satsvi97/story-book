@@ -35,12 +35,22 @@
                 <select id="sb_chat" class="text_pole"></select>
             </div>
 
+            <label for="sb_fandom">Фандом книги</label>
+            <div class="sb-row">
+                <select id="sb_fandom" class="text_pole"></select>
+                <div id="sb_fandom_new" class="menu_button" title="Добавить новый фандом">＋</div>
+            </div>
+
             <label for="sb_style">Стиль главы</label>
             <textarea id="sb_style" class="text_pole" rows="3"></textarea>
 
+            <label for="sb_overlay_opacity">Прозрачность оверлея <span id="sb_overlay_opacity_value" class="opacity50p"></span></label>
+            <input id="sb_overlay_opacity" type="range" min="0" max="1" step="0.05" class="text_pole">
+
             <label for="sb_cover">Обложка книги (картинка на все главы этой истории)</label>
-            <div class="sb-row">
-                <input id="sb_cover" type="file" accept="image/*" class="text_pole">
+            <div class="sb-row sb-cover-row">
+                <label for="sb_cover" class="menu_button sb-cover-button" title="Выбрать файл обложки">🖼 Выбрать обложку</label>
+                <input id="sb_cover" type="file" accept="image/*" class="sb-hidden-file">
                 <span id="sb_cover_state" class="opacity50p"></span>
             </div>
 

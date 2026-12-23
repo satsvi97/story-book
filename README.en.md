@@ -6,7 +6,7 @@
   <a href="https://github.com/satsvi97/story-book/releases"><img alt="release" src="https://img.shields.io/github/v/release/satsvi97/story-book?color=c9a86a&label=release"></a>
   <img alt="SillyTavern" src="https://img.shields.io/badge/SillyTavern-1.12%2B-8a6fb0">
   <img alt="Notion" src="https://img.shields.io/badge/Notion-API-c9a86a">
-  <img alt="tests" src="https://img.shields.io/badge/tests-76%20green-6f9e6f">
+  <img alt="tests" src="https://img.shields.io/badge/tests-82%20green-6f9e6f">
   <img alt="made with love" src="https://img.shields.io/badge/made%20with-%E2%9D%A4%20Selena-c9a86a">
 </p>
 
@@ -32,10 +32,17 @@ You play. Messages pile up. A week later it is no longer a chat but a story you 
 | ✂️ **Slicing** | chat → chapters of N messages, no duplicates, resumes where it stopped |
 | 📖 **Literary pass** | chapter → prose from the model you pick, with a title |
 | 🖼 **Illustrations** | images generated in the chat move into the chapter |
-| 🎨 **Cover** | one image for every chapter of a story |
+| 🎨 **Cover** | one image for every chapter of a story; cropped to the 5:2 Notion header on upload |
+| 🏷 **Fandom** | every book has its own fandom: pick from the list or type a new one |
 | ⏱ **Auto mode** | slice new chapters by itself while you play |
 | 🗂 **Per-story views** | every book gets its own tab in the database |
-| 🧪 **76 checks** | slicing, answer parsing, Notion errors — offline |
+| 🧪 **82 checks** | slicing, answer parsing, Notion errors — offline |
+
+## ✦ What's new in 0.2.0
+
+- 🏷 **Book fandom** — a select in the panel, a `＋` button for a new one, and a prompt on the first slice; the Notion database gets its own «Фандом» property.
+- ✂️ **Cover cropping** — picking an image opens a crop dialog: 5:2 (1500×600) for the Notion header, 16:9 or free crop, or «Save as is».
+- 🎚 **Overlay opacity** — a slider for the dimming under the modal dialogs (55% by default).
 
 ## ✦ Install
 

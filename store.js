@@ -6,6 +6,7 @@
 const BOOK_PROP = 'Книга';
 const INDEX_PROP = 'Глава';
 const STATUS_PROP = 'Статус';
+const FANDOM_PROP = 'Фандом';
 const RAW_STATUS = 'сырая';
 const DONE_STATUS = 'литерализована';
 const PAGE_ICON = '📖';
@@ -61,6 +62,9 @@ export function createBookStore(deps) {
         if (!properties.Sync) {
             missing.Sync = { rich_text: {} };
         }
+        if (!properties[FANDOM_PROP]) {
+            missing[FANDOM_PROP] = { select: {} };
+        }
         if (Object.keys(missing).length) {
             await notionRequest('/databases/' + databaseId, { method: 'PATCH', body: { properties: missing } });
         }
@@ -81,6 +85,7 @@ export function createBookStore(deps) {
                 index: page?.properties?.[INDEX_PROP]?.number ?? 0,
                 title: pageTitle(page),
                 status: selectName(page, STATUS_PROP) || RAW_STATUS,
+                fandom: selectName(page, FANDOM_PROP) || '',
                 to: Number(marker.to) || 0,
                 marker,
             };
@@ -140,6 +145,7 @@ export function createBookStore(deps) {
             }
         }
         const cover = deps.coverId ? String(deps.coverId(book) || '') : '';
+        const fandom = deps.fandomFor ? String(deps.fandomFor(book) || '') : '';
         const created = await notionRequest('/pages', {
             method: 'POST',
             body: {
@@ -151,6 +157,7 @@ export function createBookStore(deps) {
                     [BOOK_PROP]: { select: { name: book.slice(0, 100) } },
                     [INDEX_PROP]: { number: index },
                     [STATUS_PROP]: { select: { name: RAW_STATUS } },
+                    ...(fandom ? { [FANDOM_PROP]: { select: { name: fandom.slice(0, 100) } } } : {}),
                 },
             },
         });
@@ -182,6 +189,7 @@ export function createBookStore(deps) {
         const snapshot = await readSnapshot(id);
         const images = (snapshot && snapshot.images) || [];
         const cover = deps.coverId && book ? String(deps.coverId(book) || '') : '';
+        const fandom = deps.fandomFor && book ? String(deps.fandomFor(book) || '') : '';
         await clearPage(id);
         const blocks = [paragraphBlock(divider)];
         blocks.push(...prose.split(/\n\s*\n/).filter(Boolean).map(text => paragraphBlock(text)));
@@ -198,6 +206,7 @@ export function createBookStore(deps) {
                 properties: {
                     [titleProp]: { title: richText(title) },
                     [STATUS_PROP]: { select: { name: DONE_STATUS } },
+                    ...(fandom ? { [FANDOM_PROP]: { select: { name: fandom.slice(0, 100) } } } : {}),
                 },
             },
         });
@@ -213,6 +222,7 @@ export function createBookStore(deps) {
      */
     async function equip(book) {
         const cover = deps.coverId ? String(deps.coverId(book) || '') : '';
+        const fandom = deps.fandomFor ? String(deps.fandomFor(book) || '') : '';
         const chapters = await listChapters(book);
         let done = 0;
         let pictures = 0;
@@ -222,6 +232,7 @@ export function createBookStore(deps) {
                 body: {
                     icon: { type: 'emoji', emoji: PAGE_ICON },
                     ...(cover ? { cover: { type: 'file_upload', file_upload: { id: cover } } } : {}),
+                    ...(fandom ? { properties: { [FANDOM_PROP]: { select: { name: fandom.slice(0, 100) } } } } : {}),
                 },
             });
             if (deps.imagesFor && deps.uploadImage && readSnapshot && replaceSnapshot) {
