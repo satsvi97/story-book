@@ -177,4 +177,4 @@ Tests run without a browser or a token: `node test.mjs` → `all ok`.
 
 **Selena** ([satsvi97](https://github.com/satsvi97)) — made with love, for herself and for anyone who plays long.
 
-License: [MIT](LICENSE).
+License: [CC BY-NC-ND 4.0](LICENSE) — free to use and share only unmodified with attribution (© Selena's Tavern); selling, modifying or publishing derivatives is not allowed.
