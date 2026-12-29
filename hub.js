@@ -7,6 +7,10 @@
  * Второе расширение не создаст второй хаб: window.SelenaHub уже занят,
  * register() просто допишет себя в список. Порядок загрузки не важен.
  *
+ * 0.1.3: единственная точка входа — золотая звезда в меню расширений (палочка).
+ * Кнопки в баре ввода больше нет; если её оставила старая копия (0.1.0),
+ * она удаляется, а пункт меню добавляется даже после чужой старой копии.
+ *
  * Использование:
  *   window.SelenaHub?.register({
  *       id: 'scene-panel',
@@ -19,10 +23,8 @@
 (function () {
     'use strict';
 
-    if (window.SelenaHub) return;
-
     const CATALOG_URL = 'https://raw.githubusercontent.com/satsvi97/selena-hub/main/catalog.json';
-    const BUTTON_ID = 'selena_hub_button';
+    const WAND_CONTAINER_ID = 'selena_hub_wand_container';
     const MODAL_ID = 'selena_hub_modal';
     const PANEL_ID = 'selena_hub_panel';
 
@@ -40,8 +42,6 @@
     let modal = null;
 
     const STYLE = `
-    #${BUTTON_ID} { cursor: pointer; padding: 0 4px; font-size: .85em; line-height: 1; opacity: .55; order: 99; align-self: center; transition: opacity .15s, transform .15s; }
-    #${BUTTON_ID}:hover { opacity: 1; transform: scale(1.08); }
     /* подсветка блока в шторке — живёт вне модалки */
     .shub-flash { outline: 2px solid rgba(210,190,255,.75); outline-offset: 2px; border-radius: 8px; }
     #${PANEL_ID} { display: none; margin: 0; padding: 0; border: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; background: transparent; color: inherit; }
@@ -62,11 +62,23 @@
     #${MODAL_ID} .shub-item .shub-icon { font-size: 1.6em; line-height: 1; }
     #${MODAL_ID} .shub-item .shub-name { font-size: .92em; }
     #${MODAL_ID} .shub-item .shub-desc { font-size: .72em; opacity: .6; }
-    #${MODAL_ID} .shub-item.is-off { filter: grayscale(1); opacity: .45; }
+    #${MODAL_ID} .shub-item.is-off { opacity: .8; }
     #${MODAL_ID} .shub-item.is-none { filter: grayscale(1); opacity: .32; }
     #${MODAL_ID} .shub-item.is-on:hover { border-color: rgba(255,255,255,.28); background: rgba(255,255,255,.09); }
     #${MODAL_ID} .shub-item.is-off:hover, #${MODAL_ID} .shub-item.is-none:hover { opacity: .65; }
     `;
+
+    // ── Совместимость со старой копией хаба (0.1.0) ──────────────────────────
+    // 0.1.0 рисовала звезду ✦ прямо в #leftSendForm (она ела место в баре ввода)
+    // и не добавляла пункт в меню расширений, а также занимала window.SelenaHub.
+    // Если такая копия загрузилась первой — дочищаем: убираем звезду и ставим пункт.
+    if (window.SelenaHub) {
+        try {
+            removeInputBarButton();
+            ensureMenuEntry();
+        } catch (e) { /* ignore */ }
+        return;
+    }
 
     function injectStyle() {
         if (document.getElementById('selena_hub_style')) return;
@@ -76,11 +88,31 @@
         document.head.appendChild(style);
     }
 
-    function isInstalled(id) {
+    function hubSettings() {
+        try {
+            const ctx = window.SillyTavern?.getContext?.();
+            if (ctx && ctx.extensionSettings) return ctx.extensionSettings;
+        } catch (e) { /* ignore */ }
+        return window.extension_settings || null;
+    }
+
+    function isInstalled(id, name) {
         if (registry.has(id)) return true;
-        // Эвристика: расширение писало свои настройки, значит оно стоит, но не зарегистрировалось.
-        const settings = window.extension_settings;
-        return !!(settings && Object.prototype.hasOwnProperty.call(settings, id));
+
+        const settings = hubSettings();
+        if (settings && Object.prototype.hasOwnProperty.call(settings, id)) return true;
+
+        // Установленное расширение всегда оставляет загруженный скрипт
+        // или ресурс с именем своей папки — так ловим и те, что не пишут настройки.
+        const needles = [id, name].filter(Boolean).map(String);
+        const inUrl = (url) => needles.some((n) => url.includes('/' + n + '/'));
+        if ([...document.querySelectorAll('script[src]')].some((s) => inUrl(s.getAttribute('src') || ''))) return true;
+        try {
+            const entries = performance.getEntriesByType('resource') || [];
+            if (entries.some((e) => inUrl(e.name))) return true;
+        } catch (e) { /* ignore */ }
+
+        return !!findSettingsBlock({ id, name });
     }
 
     function openDrawer() {
@@ -178,7 +210,7 @@
         // Сначала установленные, потом остальные.
         const items = [...registry.values()].map((reg) => ({ ...(byId.get(reg.id) || {}), ...reg, installed: true }));
         for (const item of catalog) {
-            if (!registry.has(item.id)) items.push({ ...item, installed: false, present: isInstalled(item.id) });
+            if (!registry.has(item.id)) items.push({ ...item, installed: false, present: isInstalled(item.id, item.name) });
         }
         grid.textContent = '';
         for (const item of items) {
@@ -246,18 +278,58 @@
         if (modal && modal.open) modal.close();
     }
 
-    function build() {
-        if (document.getElementById(MODAL_ID)) return;
-        injectStyle();
+    // Пункт в меню расширений (иконка палочки), всегда последним.
+    // Звезда золотая — в цвет бабочки Dreamweaver, чтобы отличалась от системных.
+    const MENU_STAR_COLOR = '#f5c46b';
 
-        const btn = document.createElement('div');
-        btn.id = BUTTON_ID;
-        btn.title = "Selena's Hub";
-        btn.textContent = '✦';
-        const anchor = document.getElementById('leftSendForm');
-        if (anchor) anchor.appendChild(btn);
-        else document.body.appendChild(btn);
-        btn.addEventListener('click', open);
+    // Наследие 0.1.0: кнопка ✦ в баре ввода. Её больше нет — убираем, если осталась.
+    function removeInputBarButton() {
+        for (const id of ['selena_hub_button']) {
+            const el = document.getElementById(id);
+            if (el) el.remove();
+        }
+    }
+
+    function ensureMenuEntry() {
+        const menu = document.getElementById('extensionsMenu');
+        if (!menu) return null;
+        let container = document.getElementById(WAND_CONTAINER_ID);
+        if (!container) {
+            container = document.createElement('div');
+            container.id = WAND_CONTAINER_ID;
+            container.className = 'extension_container';
+
+            const item = document.createElement('div');
+            item.id = 'selena_hub_menu_item';
+            item.className = 'list-group-item flex-container flexGap5';
+            item.title = "Selena's Hub";
+            const icon = document.createElement('div');
+            icon.className = 'fa-solid fa-star extensionsMenuExtensionButton';
+            icon.style.color = MENU_STAR_COLOR;
+            const label = document.createElement('span');
+            label.textContent = "Selena's Hub";
+            item.append(icon, label);
+            item.addEventListener('click', () => {
+                try {
+                    (window.SelenaHub && window.SelenaHub.open ? window.SelenaHub : { open }).open();
+                } catch (e) { /* ignore */ }
+            });
+            container.appendChild(item);
+        }
+        menu.appendChild(container);
+        return container;
+    }
+
+    function build() {
+        injectStyle();
+        removeInputBarButton();
+        ensureMenuEntry();
+        const menuButton = document.getElementById('extensionsMenuButton');
+        if (menuButton && menuButton.dataset.selenaHubBound !== '1') {
+            menuButton.dataset.selenaHubBound = '1';
+            menuButton.addEventListener('click', ensureMenuEntry, true);
+        }
+        if (document.getElementById(MODAL_ID)) return;
 
         modal = document.createElement('dialog');
         modal.id = MODAL_ID;
@@ -275,7 +347,7 @@
     }
 
     window.SelenaHub = {
-        version: '0.1.0',
+        version: '0.1.3',
         register,
         open,
         close,
