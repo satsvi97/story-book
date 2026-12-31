@@ -17,7 +17,7 @@ import { createBookStore } from './store.js';
 import { initBookUi } from './ui.js';
 
 const MODULE_NAME = 'story-book';
-let EXT_VERSION = '0.1.0';
+let EXT_VERSION = '0.3.0';
 const NOTION_API = 'https://api.notion.com/v1';
 const NOTION_VERSION = '2022-06-28';
 // Глава из пяти сообщений легко упирается в дефолтный лимит ответа: режем её словами модели, а не лимитом.
@@ -78,30 +78,109 @@ function timestamp() {
         .join(':');
 }
 
+const SB_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+function prefersReducedMotion() {
+    try { return window.matchMedia(SB_MOTION_QUERY).matches; } catch (err) { return false; }
+}
+
+function sbMorphText(el, text, ms) {
+    if (!el) return;
+    const prev = el.textContent;
+    if (prev === text) return;
+    if (prefersReducedMotion() || typeof el.animate !== 'function') {
+        el.textContent = text;
+        return;
+    }
+    const duration = ms || 170;
+    const token = String((Number(el.dataset.sbMorphToken) || 0) + 1);
+    el.dataset.sbMorphToken = token;
+    const out = el.animate(
+        [{ opacity: 1, filter: 'blur(0)', transform: 'translateY(0)' }, { opacity: 0, filter: 'blur(3px)', transform: 'translateY(-2px)' }],
+        { duration: Math.round(duration * 0.5), easing: 'ease-in', fill: 'forwards' },
+    );
+    out.finished.then(function () {
+        if (el.dataset.sbMorphToken !== token) return;
+        el.textContent = text;
+        const back = el.animate(
+            [{ opacity: 0, filter: 'blur(3px)', transform: 'translateY(2px)' }, { opacity: 1, filter: 'blur(0)', transform: 'translateY(0)' }],
+            { duration: Math.round(duration * 0.7), easing: 'cubic-bezier(.22,1,.36,1)' },
+        );
+        back.finished.then(function () { if (el.dataset.sbMorphToken === token) out.cancel && out.cancel(); }).catch(function () {});
+    }).catch(function () {
+        if (el.dataset.sbMorphToken === token) el.textContent = text;
+    });
+}
+
+const SB_ACTION_ICON = '<span class="sb-ico" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false">'
+    + '<circle class="sb-ico-track" cx="12" cy="12" r="8.5"/>'
+    + '<circle class="sb-ico-arc" cx="12" cy="12" r="8.5"/>'
+    + '<path class="sb-ico-check" d="M7.5 12.5l3 3 6-6.5"/>'
+    + '<path class="sb-ico-x" d="M8.5 8.5l7 7M15.5 8.5l-7 7"/>'
+    + '</svg></span>';
+
+const SB_BUSY_SELECTOR = '#sb_sync, #sb_literalize, #sb_create, #sb_refresh, #sb_rewrite, #sb_equip';
+
+function ensureSbIcon(el) {
+    if (el && !el.querySelector(':scope > .sb-ico')) el.insertAdjacentHTML('afterbegin', SB_ACTION_ICON);
+}
+
+function setSbButtonState(el, state, resetMs) {
+    if (!el) return;
+    ensureSbIcon(el);
+    clearTimeout(el._sbResetTimer);
+    el.dataset.sbState = state;
+    el.setAttribute('aria-busy', state === 'busy' ? 'true' : 'false');
+    if (state === 'done' || state === 'error') {
+        el._sbResetTimer = setTimeout(function () {
+            if (el.dataset.sbState === state) el.dataset.sbState = 'idle';
+        }, resetMs || 1200);
+    }
+}
+
+let sbBusyTrigger = null;
+document.addEventListener('click', function (event) {
+    const button = event.target && event.target.closest ? event.target.closest(SB_BUSY_SELECTOR) : null;
+    if (button) sbBusyTrigger = button;
+}, true);
+
 function setStatus(text, kind) {
-    const area = jQuery('#sb_log');
-    if (!area.length) {
+    const area = document.getElementById('sb_log');
+    if (!area) {
         console.log('Story Book:', text);
         return;
     }
-    const line = jQuery('<div>')
-        .addClass('sb-line sb-' + (kind || 'info'))
-        .text('[' + timestamp() + '] ' + text);
-    area.append(line);
-    while (area[0].childElementCount > 300) {
-        area[0].firstElementChild.remove();
+    const line = document.createElement('div');
+    line.className = 'sb-line sb-' + (kind || 'info');
+    line.textContent = '[' + timestamp() + '] ' + text;
+    area.appendChild(line);
+    let extra = area.childElementCount - 300;
+    while (extra-- > 0 && area.firstElementChild) {
+        area.firstElementChild.remove();
     }
-    area.scrollTop(area[0].scrollHeight);
+    // без чтения scrollHeight: браузер сам ограничивает значение максимумом
+    area.scrollTop = 1e9;
 }
 
 function setProgress(text) {
-    jQuery('#sb_progress').text(text || '');
+    const el = document.getElementById('sb_progress');
+    if (el) sbMorphText(el, text || '', 140);
 }
 
 function setBusy(busy) {
-    jQuery('#sb_sync, #sb_literalize, #sb_create, #sb_refresh, #sb_rewrite, #sb_equip')
-        .toggleClass('disabled', busy)
-        .attr('aria-disabled', busy ? 'true' : 'false');
+    jQuery(SB_BUSY_SELECTOR).each(function () {
+        const el = this;
+        el.classList.toggle('disabled', busy);
+        el.setAttribute('aria-disabled', busy ? 'true' : 'false');
+        ensureSbIcon(el);
+    });
+    const panel = document.querySelector('.story-book-settings');
+    if (panel) panel.classList.toggle('is-busy', busy);
+    if (busy) {
+        if (sbBusyTrigger && sbBusyTrigger.isConnected) setSbButtonState(sbBusyTrigger, 'busy');
+    } else {
+        if (sbBusyTrigger && sbBusyTrigger.isConnected) setSbButtonState(sbBusyTrigger, 'done');
+        sbBusyTrigger = null;
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -815,12 +894,17 @@ async function ensureBookSchema() {
     }
 }
 
+let sbRefreshing = false;
+let sbCreating = false;
+
 async function refreshDatabaseOptions() {
     const settings = getSettings();
     if (!settings.token) {
         setStatus('Сначала укажи Notion token', 'error');
         return;
     }
+    if (sbRefreshing) return;
+    sbRefreshing = true;
     setBusy(true);
     try {
         const databases = await listDatabases();
@@ -840,6 +924,7 @@ async function refreshDatabaseOptions() {
     } catch (err) {
         setStatus('Список баз: ' + explainNotionError(err.message), 'error');
     } finally {
+        sbRefreshing = false;
         setBusy(false);
     }
 }
@@ -850,6 +935,8 @@ async function createDatabase() {
         setStatus('Сначала укажи Notion token', 'error');
         return;
     }
+    if (sbCreating) return;
+    sbCreating = true;
     setBusy(true);
     try {
         // Из «Copy link» прилетает URL — вытаскиваем из него 32 hex-символа, иначе шлём как есть.
@@ -874,6 +961,7 @@ async function createDatabase() {
     } catch (err) {
         setStatus('Создать базу: ' + explainNotionError(err.message), 'error');
     } finally {
+        sbCreating = false;
         setBusy(false);
     }
 }

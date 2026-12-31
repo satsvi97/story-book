@@ -10,7 +10,7 @@
             <label for="sb_token">Notion token (integration secret)</label>
             <div class="sb-row">
                 <input id="sb_token" type="password" class="text_pole" autocomplete="off" placeholder="ntn_…">
-                <div id="sb_toggle_token" class="menu_button" title="Показать">Show</div>
+                <button type="button" id="sb_toggle_token" class="menu_button" title="Показать">Show</button>
             </div>
 
             <label for="sb_parent">Страница Notion, где лежит база книги (необязательно)</label>
@@ -19,8 +19,8 @@
             <label for="sb_db">База книги</label>
             <div class="sb-row">
                 <select id="sb_db" class="text_pole"></select>
-                <div id="sb_refresh" class="menu_button" title="Обновить список">⟳</div>
-                <div id="sb_create" class="menu_button" title="Создать базу">+</div>
+                <button type="button" id="sb_refresh" class="menu_button" title="Обновить список" aria-label="Обновить список баз">⟳</button>
+                <button type="button" id="sb_create" class="menu_button" title="Создать базу" aria-label="Создать базу">+</button>
             </div>
 
             <label for="sb_profile">Профиль подключения для литерализации</label>
@@ -32,13 +32,14 @@
             <label for="sb_character">Персонаж и чат</label>
             <div class="sb-stack">
                 <select id="sb_character" class="text_pole"></select>
+                <input id="sb_chat_search" type="search" class="text_pole sb-chat-search" placeholder="Поиск чата…" aria-label="Поиск чата" autocomplete="off">
                 <select id="sb_chat" class="text_pole"></select>
             </div>
 
             <label for="sb_fandom">Фандом книги</label>
             <div class="sb-row">
                 <select id="sb_fandom" class="text_pole"></select>
-                <div id="sb_fandom_new" class="menu_button" title="Добавить новый фандом">＋</div>
+                <button type="button" id="sb_fandom_new" class="menu_button" title="Добавить новый фандом" aria-label="Добавить новый фандом">＋</button>
             </div>
 
             <label for="sb_style">Стиль главы</label>
@@ -49,19 +50,19 @@
 
             <label for="sb_cover">Обложка книги (картинка на все главы этой истории)</label>
             <div class="sb-row sb-cover-row">
-                <label for="sb_cover" class="menu_button sb-cover-button" title="Выбрать файл обложки">🖼 Выбрать обложку</label>
+                <label for="sb_cover" class="menu_button sb-cover-button" title="Выбрать файл обложки" tabindex="0" role="button">🖼 Выбрать обложку</label>
                 <input id="sb_cover" type="file" accept="image/*" class="sb-hidden-file">
                 <span id="sb_cover_state" class="opacity50p"></span>
             </div>
 
             <div class="sb-row">
-                <div id="sb_sync" class="menu_button">Нарезать главы</div>
-                <div id="sb_literalize" class="menu_button">Литерализовать</div>
-                <div id="sb_rewrite" class="menu_button" title="Переписать все главы новым стилем">Переписать заново</div>
+                <button type="button" id="sb_sync" class="menu_button">Нарезать главы</button>
+                <button type="button" id="sb_literalize" class="menu_button">Литерализовать</button>
+                <button type="button" id="sb_rewrite" class="menu_button" title="Переписать все главы новым стилем">Переписать заново</button>
             </div>
 
             <div class="sb-row">
-                <div id="sb_equip" class="menu_button" title="Иконка и обложка на уже созданные главы">Оформить существующие</div>
+                <button type="button" id="sb_equip" class="menu_button" title="Иконка и обложка на уже созданные главы">Оформить существующие</button>
             </div>
 
             <div class="sb-row sb-auto">
@@ -78,7 +79,7 @@
                 только для чата, открытого сейчас в Таверне.
             </small>
 
-            <div id="sb_progress" class="sb-progress"></div>
+            <div id="sb_progress" class="sb-progress" role="status" aria-live="polite"></div>
             <div id="sb_log" class="sb-log"></div>
             <div class="sb-sign">✦ сделано с любовью Selena ✦</div>
         </div>

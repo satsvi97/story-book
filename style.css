@@ -1,3 +1,10 @@
+.story-book-settings {
+    --sb-dur-fast: 160ms;
+    --sb-dur-base: 260ms;
+    --sb-ease-out: cubic-bezier(.22, 1, .36, 1);
+    --sb-ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+
 .story-book-settings .sb-row {
     display: flex;
     gap: 6px;
@@ -16,6 +23,16 @@
     flex-direction: column;
     gap: 6px;
     margin-bottom: 8px;
+}
+
+.story-book-settings .sb-chat-search {
+    width: 100%;
+    box-sizing: border-box;
+    background-color: rgba(0, 0, 0, 0.35);
+    color: #e6e6fa;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 6px;
+    color-scheme: dark;
 }
 
 .story-book-settings label {
@@ -95,10 +112,133 @@
     background: rgba(255, 255, 255, 0.12);
     color: inherit;
     user-select: none;
+    transition: transform var(--sb-dur-base) var(--sb-ease-spring), background-color var(--sb-dur-fast) ease;
 }
 .story-book-settings .sb-cover-button:hover {
     background: rgba(255, 255, 255, 0.22);
     border-color: rgba(255, 255, 255, 0.55);
+    transform: translateY(-1px);
+}
+.story-book-settings .sb-cover-button:active {
+    transform: scale(.95, .92);
+    transition-duration: 90ms;
+}
+
+/* ---- Кнопки-действия: squash & stretch и кольцо → галочка ---- */
+.story-book-settings button.menu_button,
+.story-book-settings .menu_button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform var(--sb-dur-base) var(--sb-ease-spring), opacity var(--sb-dur-fast) ease;
+}
+.story-book-settings button.menu_button:hover {
+    transform: translateY(-1px);
+}
+.story-book-settings button.menu_button:active {
+    transform: scale(.94, .9);
+    transition-duration: 90ms;
+}
+.story-book-settings button.menu_button.disabled,
+.story-book-settings button.menu_button[aria-disabled="true"] {
+    opacity: .55;
+    transform: none;
+    cursor: default;
+}
+
+.sb-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 13px;
+    height: 13px;
+    flex: 0 0 13px;
+    margin-right: 5px;
+    vertical-align: -2px;
+}
+.sb-ico svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    display: block;
+}
+.sb-ico circle,
+.sb-ico path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+.sb-ico .sb-ico-track { opacity: 0; }
+.sb-ico .sb-ico-arc { stroke-dasharray: 38 54; opacity: 0; }
+.sb-ico .sb-ico-check,
+.sb-ico .sb-ico-x { stroke-dasharray: 22; stroke-dashoffset: 22; }
+
+[data-sb-state="busy"] > .sb-ico .sb-ico-track { opacity: .25; }
+[data-sb-state="busy"] > .sb-ico .sb-ico-arc {
+    opacity: 1;
+    animation: sb-spinner-spin .85s linear infinite;
+    transform-origin: 12px 12px;
+}
+[data-sb-state="done"] > .sb-ico .sb-ico-arc,
+[data-sb-state="error"] > .sb-ico .sb-ico-arc { opacity: 0; }
+[data-sb-state="done"] > .sb-ico .sb-ico-check {
+    opacity: 1;
+    stroke: #8fe3a8;
+    stroke-dashoffset: 0;
+    transition: opacity 120ms ease, stroke-dashoffset 240ms var(--sb-ease-out);
+}
+[data-sb-state="done"] > .sb-ico { animation: sb-ico-pop 320ms var(--sb-ease-spring); }
+[data-sb-state="error"] > .sb-ico .sb-ico-x {
+    opacity: 1;
+    stroke: #ff8a8a;
+    stroke-dashoffset: 0;
+    transition: opacity 120ms ease, stroke-dashoffset 240ms var(--sb-ease-out);
+}
+[data-sb-state="error"] > .sb-ico { animation: sb-ico-shake 260ms ease; }
+
+@keyframes sb-spinner-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+@keyframes sb-ico-pop {
+    0% { transform: scale(.7); }
+    55% { transform: scale(1.18); }
+    100% { transform: scale(1); }
+}
+@keyframes sb-ico-shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-2px); }
+    75% { transform: translateX(2px); }
+}
+
+/* ---- Свечение краёв панели во время операции ---- */
+.story-book-settings {
+    position: relative;
+}
+.story-book-settings.is-busy .inline-drawer-content::after,
+.story-book-settings .sb-row .menu_button[data-sb-state="busy"] {
+    box-shadow: 0 0 0 1px rgba(180, 170, 255, 0.35);
+}
+.story-book-settings .sb-row .menu_button[data-sb-state="busy"] {
+    animation: sb-busy-glow 1.6s ease-in-out infinite;
+}
+@keyframes sb-busy-glow {
+    0%, 100% { box-shadow: 0 0 0 rgba(180, 170, 255, 0.15); }
+    50% { box-shadow: 0 0 12px rgba(180, 170, 255, 0.5); }
+}
+
+/* ---- Иконки/поля: рёбра и фокус ---- */
+.story-book-settings button:focus-visible,
+.story-book-settings .sb-cover-button:focus-visible,
+.story-book-settings select:focus-visible,
+.story-book-settings input:focus-visible,
+.story-book-settings textarea:focus-visible {
+    outline: 2px solid rgba(180, 170, 255, 0.8);
+    outline-offset: 2px;
 }
 
 /* Окно обрезки обложки */
@@ -120,15 +260,33 @@
     width: 100%;
 }
 
-/* Окошко выбора фандома (вешается на body, вне панели) */
-.sb-modal-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 9999;
-    display: flex;
+/* ---- Диалоги (фандом, обрезка обложки): нативный <dialog> ---- */
+dialog.sb-dialog {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    max-width: none;
+    max-height: none;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    overflow: visible;
     align-items: center;
     justify-content: center;
+}
+dialog.sb-dialog[open] {
+    display: flex;
+}
+dialog.sb-dialog::backdrop {
     background: rgba(0, 0, 0, var(--sb-overlay-opacity, 0.55));
+}
+dialog.sb-dialog[open]::backdrop {
+    animation: sb-backdrop-in 200ms ease-out both;
+}
+dialog.sb-dialog[open] .sb-modal {
+    animation: sb-modal-in 280ms cubic-bezier(.34, 1.56, .64, 1) both;
 }
 .sb-modal {
     width: min(420px, calc(100vw - 40px));
@@ -149,4 +307,36 @@
     gap: 8px;
     justify-content: flex-end;
     margin-top: 4px;
+}
+
+@keyframes sb-backdrop-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+@keyframes sb-modal-in {
+    from { opacity: 0; transform: translateY(10px) scale(.94); }
+    to { opacity: 1; transform: none; }
+}
+
+/* ---- Уменьшение движения ---- */
+@media (prefers-reduced-motion: reduce) {
+    .story-book-settings,
+    .story-book-settings *,
+    dialog.sb-dialog,
+    dialog.sb-dialog *,
+    dialog.sb-dialog::backdrop {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+    }
+    .story-book-settings button.menu_button:hover,
+    .story-book-settings button.menu_button:active,
+    .story-book-settings .sb-cover-button:hover,
+    .story-book-settings .sb-cover-button:active {
+        transform: none !important;
+    }
+    .story-book-settings .sb-row .menu_button[data-sb-state="busy"] {
+        animation: none !important;
+        box-shadow: none !important;
+    }
 }

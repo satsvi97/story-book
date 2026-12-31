@@ -15,9 +15,32 @@ export function initBookUi(hooks) {
         return;
     }
 
+    const $chatSearch = jQuery('#sb_chat_search');
+    let chatFiles = [];
+
+    function renderChatOptions(filterText, preferred) {
+        const query = String(filterText || '').trim().toLowerCase();
+        const visible = query ? chatFiles.filter((file) => file.toLowerCase().includes(query)) : chatFiles;
+        $chat.empty();
+        for (const file of visible) {
+            $chat.append(jQuery('<option>').val(file).text(file));
+        }
+        if (preferred && visible.includes(preferred)) {
+            $chat.val(preferred);
+        } else if (preferred && !query) {
+            $chat.val(preferred);
+        }
+    }
+
+    $chatSearch.on('input', function () {
+        renderChatOptions(jQuery(this).val(), String($chat.val() || ''));
+    });
+
     async function fillChats() {
         const avatar = String($character.val() || '');
+        chatFiles = [];
         $chat.empty();
+        $chatSearch.val('');
         if (!avatar) {
             updateFandomField();
             return;
@@ -26,16 +49,8 @@ export function initBookUi(hooks) {
             // Открытый в Таверне чат выбираем сами: иначе панель стоит на другом,
             // а литерализация отказывается работать при визуально верном выборе.
             const open = String(currentChatId() || '');
-            let chosen = '';
-            for (const file of await listChats(avatar)) {
-                $chat.append(jQuery('<option>').val(file).text(file));
-                if (file === open) {
-                    chosen = file;
-                }
-            }
-            if (chosen) {
-                $chat.val(chosen);
-            }
+            chatFiles = (await listChats(avatar)).map(String);
+            renderChatOptions('', open);
             updateFandomField();
         } catch (err) {
             status('Не удалось прочитать список чатов: ' + err.message, 'error');
@@ -68,12 +83,13 @@ export function initBookUi(hooks) {
 
     let running = false;
 
-    async function run(label, action) {
+    async function run(label, action, trigger = null) {
         // Класс disabled — только вид; без флага двойной клик запускает два прогона разом.
         if (running) {
             return;
         }
         running = true;
+        if (trigger) trigger.dataset.sbTriggered = '1';
         busy(true);
         progress(label + '...');
         try {
@@ -102,11 +118,20 @@ export function initBookUi(hooks) {
             persist();
         });
 
-    // Затемнение под модальными окнами: CSS-переменная + подпись в процентах.
+    // Затемнение под модальными окнами: CSS-переменная только на своих
+    // контейнерах/диалогах (не на :root) и запись раз в кадр.
+    let opacityRaf = 0;
     function applyOverlayOpacity(value) {
         const opacity = Math.max(0, Math.min(1, Number(value)));
-        document.documentElement.style.setProperty('--sb-overlay-opacity', String(opacity));
-        jQuery('#sb_overlay_opacity_value').text(Math.round(opacity * 100) + '%');
+        if (!Number.isFinite(opacity)) return;
+        cancelAnimationFrame(opacityRaf);
+        opacityRaf = requestAnimationFrame(() => {
+            for (const el of document.querySelectorAll('.story-book-settings, dialog.sb-dialog')) {
+                el.style.setProperty('--sb-overlay-opacity', String(opacity));
+            }
+            const label = document.getElementById('sb_overlay_opacity_value');
+            if (label) label.textContent = Math.round(opacity * 100) + '%';
+        });
     }
 
     jQuery('#sb_overlay_opacity')
@@ -212,55 +237,83 @@ export function initBookUi(hooks) {
      * Окошко фандома: подсказывает уже созданные (datalist), позволяет ввести новый.
      * Возвращает имя, '' (без фандома) или null (отмена).
      */
+    function modalOpacity() {
+        return String(getSettings().overlayOpacity ?? 0.55);
+    }
+
     function askFandom(prefill) {
         return new Promise(resolve => {
             const names = allFandomNames();
             const listId = 'sb_fandom_list_' + Date.now();
-            const $overlay = jQuery('<div class="sb-modal-overlay"></div>');
-            const $box = jQuery('<div class="sb-modal"></div>');
-            $box.append(jQuery('<div class="sb-modal-title"></div>').text('Фандом книги'));
-            $box.append(jQuery('<div class="sb-modal-hint"></div>').text('Введи название фандома или выбери из уже созданных.'));
-            const $input = jQuery('<input type="text" class="text_pole" autocomplete="off" placeholder="например, Гарри Поттер">')
-                .val(prefill || '')
-                .attr('list', listId);
-            const $datalist = jQuery('<datalist></datalist>').attr('id', listId);
+            const dialog = document.createElement('dialog');
+            dialog.className = 'sb-dialog sb-fandom-dialog';
+            dialog.style.setProperty('--sb-overlay-opacity', modalOpacity());
+            dialog.setAttribute('aria-label', 'Фандом книги');
+
+            const box = document.createElement('div');
+            box.className = 'sb-modal sb-fandom-modal';
+
+            const title = document.createElement('div');
+            title.className = 'sb-modal-title';
+            title.textContent = 'Фандом книги';
+            const hint = document.createElement('div');
+            hint.className = 'sb-modal-hint';
+            hint.textContent = 'Введи название фандома или выбери из уже созданных.';
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'text_pole';
+            input.autocomplete = 'off';
+            input.placeholder = 'например, Гарри Поттер';
+            input.value = prefill || '';
+            input.setAttribute('list', listId);
+            const datalist = document.createElement('datalist');
+            datalist.id = listId;
             for (const name of names) {
-                $datalist.append(jQuery('<option>').val(name));
+                const option = document.createElement('option');
+                option.value = name;
+                datalist.appendChild(option);
             }
-            $box.append($input, $datalist);
-            const $buttons = jQuery('<div class="sb-modal-buttons"></div>');
-            const $save = jQuery('<div class="menu_button"></div>').text('Сохранить');
-            const $cancel = jQuery('<div class="menu_button"></div>').text('Отмена');
-            $buttons.append($save, $cancel);
-            $box.append($buttons);
-            $overlay.append($box);
-            jQuery('body').append($overlay);
+
+            const buttons = document.createElement('div');
+            buttons.className = 'sb-modal-buttons';
+            const save = document.createElement('button');
+            save.type = 'button';
+            save.className = 'menu_button';
+            save.textContent = 'Сохранить';
+            const cancel = document.createElement('button');
+            cancel.type = 'button';
+            cancel.className = 'menu_button';
+            cancel.textContent = 'Отмена';
+            buttons.append(save, cancel);
+            box.append(title, hint, input, datalist, buttons);
+            dialog.appendChild(box);
+            document.body.appendChild(dialog);
 
             let done = false;
             const finish = (value) => {
-                if (done) {
-                    return;
-                }
+                if (done) return;
                 done = true;
-                $overlay.remove();
+                if (dialog.open) dialog.close();
+                dialog.remove();
                 resolve(value);
             };
-            $save.on('click', () => finish(String($input.val() || '').trim()));
-            $cancel.on('click', () => finish(null));
-            $overlay.on('click', (event) => {
-                if (event.target === $overlay[0]) {
-                    finish(null);
-                }
+            save.addEventListener('click', () => finish(String(input.value || '').trim()));
+            cancel.addEventListener('click', () => finish(null));
+            dialog.addEventListener('click', (event) => {
+                if (event.target === dialog) finish(null);
             });
-            $input.on('keydown', (event) => {
+            dialog.addEventListener('cancel', (event) => {
+                event.preventDefault();
+                finish(null);
+            });
+            input.addEventListener('keydown', (event) => {
                 if (event.key === 'Enter') {
                     event.preventDefault();
-                    finish(String($input.val() || '').trim());
-                } else if (event.key === 'Escape') {
-                    finish(null);
+                    finish(String(input.value || '').trim());
                 }
             });
-            $input.trigger('focus');
+            dialog.showModal();
+            requestAnimationFrame(() => input.focus());
         });
     }
 
@@ -299,7 +352,7 @@ export function initBookUi(hooks) {
         run('Нарезка глав', async () => {
             const result = await sync({ avatar, files: [file] });
             return '+' + result.created + ' глав, картинок ' + (result.pictures || 0) + ', пропущено ' + result.skipped;
-        });
+        }, this);
     });
 
     jQuery('#sb_literalize').on('click', function () {
@@ -312,7 +365,7 @@ export function initBookUi(hooks) {
         run('Литерализация', async () => {
             const result = await literalize({ avatar, file });
             return result.done + ' глав, ошибок ' + result.failed;
-        });
+        }, this);
     });
 
     jQuery('#sb_equip').on('click', function () {
@@ -326,7 +379,7 @@ export function initBookUi(hooks) {
             const result = await equip({ avatar, file });
             return result.done + ' глав оформлено, картинок ' + (result.pictures || 0)
                 + (result.diagnostic ? ' · ' + result.diagnostic : '');
-        });
+        }, this);
     });
 
     /**
@@ -337,7 +390,10 @@ export function initBookUi(hooks) {
     function cropCover(file) {
         return new Promise(resolve => {
             const objectUrl = URL.createObjectURL(file);
-            const $overlay = jQuery('<div class="sb-modal-overlay"></div>');
+            const dialog = document.createElement('dialog');
+            dialog.className = 'sb-dialog sb-crop-dialog';
+            dialog.style.setProperty('--sb-overlay-opacity', modalOpacity());
+            dialog.setAttribute('aria-label', 'Обложка книги');
             const $box = jQuery('<div class="sb-modal sb-crop-modal"></div>');
             $box.append(jQuery('<div class="sb-modal-title"></div>').text('Обложка книги'));
             $box.append(jQuery('<div class="sb-modal-hint"></div>')
@@ -359,8 +415,8 @@ export function initBookUi(hooks) {
             const $cancel = jQuery('<div class="menu_button"></div>').text('Отмена');
             $buttons.append($crop, $asIs, $cancel);
             $box.append($buttons);
-            $overlay.append($box);
-            jQuery('body').append($overlay);
+            dialog.appendChild($box[0]);
+            document.body.appendChild(dialog);
 
             let cropper = null;
             let done = false;
@@ -370,7 +426,8 @@ export function initBookUi(hooks) {
                     cropper = null;
                 }
                 URL.revokeObjectURL(objectUrl);
-                $overlay.remove();
+                if (dialog.open) dialog.close();
+                dialog.remove();
             };
             const finish = (value) => {
                 if (done) {
@@ -432,13 +489,25 @@ export function initBookUi(hooks) {
             });
             $asIs.on('click', () => finish(file));
             $cancel.on('click', () => finish(null));
-            $overlay.on('click', (event) => {
-                if (event.target === $overlay[0]) {
+            dialog.addEventListener('click', (event) => {
+                if (event.target === dialog) {
                     finish(null);
                 }
             });
+            dialog.addEventListener('cancel', (event) => {
+                event.preventDefault();
+                finish(null);
+            });
+            dialog.showModal();
         });
     }
+
+    jQuery('.story-book-settings .sb-cover-button').on('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            document.getElementById('sb_cover')?.click();
+        }
+    });
 
     jQuery('#sb_cover').on('change', async function () {
         const file = this.files && this.files[0];
@@ -461,7 +530,7 @@ export function initBookUi(hooks) {
         await run('Обложка', async () => {
             await uploadCover(chosen, avatar + ' / ' + chat);
             return 'загружена';
-        });
+        }, this);
         refreshCoverState();
     });
 
@@ -478,7 +547,7 @@ export function initBookUi(hooks) {
         run('Перепись глав', async () => {
             const result = await literalize({ avatar, file, redo: true });
             return result.done + ' глав, ошибок ' + result.failed;
-        });
+        }, this);
     });
 
     refreshFandomOptions();
