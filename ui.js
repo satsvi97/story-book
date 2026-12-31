@@ -201,6 +201,13 @@ export function initBookUi(hooks) {
     function refreshCoverState() {
         const book = bookOfCurrent();
         const $state = jQuery('#sb_cover_state');
+        const charName = String($character.find('option:selected').text() || '').trim();
+        const chatName = String($chat.find('option:selected').text() || '').trim();
+        const nowText = charName && chatName ? charName + ' · ' + chatName : 'выбери персонажа и чат';
+        for (const id of ['sb_teaser_now', 'sb_dialog_now']) {
+            const el = document.getElementById(id);
+            if (el) el.textContent = nowText;
+        }
         if (!book) {
             $state.text('');
             return;

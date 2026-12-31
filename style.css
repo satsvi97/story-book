@@ -340,3 +340,281 @@ dialog.sb-dialog[open] .sb-modal {
         box-shadow: none !important;
     }
 }
+
+/* =====================================================================
+   0.4.0 — компактная карточка в списке расширений + окно настроек с вкладками
+   ===================================================================== */
+
+.story-book-teaser {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding: 10px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+}
+.sb-teaser-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.sb-teaser-head b {
+    letter-spacing: 0.06em;
+    font-size: 0.95em;
+}
+.sb-teaser-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.story-book-teaser .sb-teaser-btn {
+    flex: 1 1 auto;
+    padding: 6px 12px;
+    border-radius: 9px;
+    border: 1px solid rgba(180, 170, 255, 0.45);
+    background: rgba(180, 170, 255, 0.12);
+    color: inherit;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 220ms var(--sb-ease-spring, cubic-bezier(.34, 1.56, .64, 1)), background-color 160ms ease, border-color 160ms ease;
+}
+.story-book-teaser .sb-teaser-btn:hover {
+    background: rgba(180, 170, 255, 0.2);
+    border-color: rgba(180, 170, 255, 0.7);
+}
+.story-book-teaser .sb-teaser-btn:active {
+    transform: scale(0.95);
+    transition-duration: 90ms;
+}
+.story-book-teaser .sb-teaser-btn:focus-visible {
+    outline: 2px solid rgba(180, 170, 255, 0.8);
+    outline-offset: 2px;
+}
+.sb-teaser-now {
+    font-size: 0.78em;
+    opacity: 0.65;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ---- окно настроек ---- */
+dialog.story-book-settings.sb-settings-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(820px, 94vw);
+    max-width: 94vw;
+    height: min(720px, 88dvh);
+    max-height: 88dvh;
+    padding: 0;
+    border: 1px solid rgba(180, 170, 255, 0.3);
+    border-radius: 18px;
+    /* несколько слоёв одной полупрозрачной темы ST дают непрозрачный фон в любой теме */
+    background-color: var(--SmartThemeBlurTintColor, #1f1f22);
+    background-image:
+        linear-gradient(var(--SmartThemeBlurTintColor, #1f1f22), var(--SmartThemeBlurTintColor, #1f1f22)),
+        linear-gradient(var(--SmartThemeBlurTintColor, #1f1f22), var(--SmartThemeBlurTintColor, #1f1f22)),
+        linear-gradient(var(--SmartThemeBlurTintColor, #1f1f22), var(--SmartThemeBlurTintColor, #1f1f22));
+    color: var(--SmartThemeBodyColor, #eee);
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.6);
+    overflow: hidden;
+    box-sizing: border-box;
+}
+dialog.story-book-settings.sb-settings-dialog:not([open]) { display: none; }
+dialog.story-book-settings.sb-settings-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    animation: sb-settings-in 220ms var(--sb-ease-out, cubic-bezier(.22, 1, .36, 1)) backwards;
+}
+dialog.story-book-settings.sb-settings-dialog::backdrop {
+    background: rgba(0, 0, 0, var(--sb-overlay-opacity, 0.55));
+    animation: sb-backdrop-in 200ms ease-out both;
+}
+@keyframes sb-settings-in {
+    from { opacity: 0; transform: translateY(10px) scale(0.97); }
+    to   { opacity: 1; transform: none; }
+}
+.sb-dialog-head {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    flex: 0 0 auto;
+}
+.sb-dialog-head b { letter-spacing: 0.06em; font-size: 0.98em; }
+.sb-dialog-now {
+    margin-left: auto;
+    font-size: 0.8em;
+    opacity: 0.75;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 46%;
+}
+.sb-dialog-close {
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.06);
+    color: inherit;
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+    transition: transform 220ms var(--sb-ease-spring, cubic-bezier(.34, 1.56, .64, 1)), border-color 180ms ease, background-color 180ms ease;
+}
+.sb-dialog-close:hover { border-color: rgba(180, 170, 255, 0.7); background: rgba(180, 170, 255, 0.14); }
+.sb-dialog-close:active { transform: scale(0.86); transition-duration: 90ms; }
+
+.sb-tabs {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    gap: 4px;
+    padding: 8px 12px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    overflow-x: auto;
+    scrollbar-width: none;
+    flex: 0 0 auto;
+}
+.sb-tabs::-webkit-scrollbar { display: none; }
+.sb-tab {
+    flex: 0 0 auto;
+    padding: 8px 12px 9px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 9px 9px 0 0;
+    background: transparent;
+    color: inherit;
+    opacity: 0.65;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: opacity 180ms ease, background-color 180ms ease, border-color 180ms ease, transform 220ms var(--sb-ease-spring, cubic-bezier(.34, 1.56, .64, 1));
+}
+.sb-tab:hover { opacity: 0.95; background: rgba(255, 255, 255, 0.06); }
+.sb-tab.on {
+    opacity: 1;
+    border-bottom-color: rgba(180, 170, 255, 0.9);
+    background: rgba(180, 170, 255, 0.12);
+}
+.sb-tab:active { transform: scale(0.95); transition-duration: 90ms; }
+.sb-tab:focus-visible { outline: 2px solid rgba(180, 170, 255, 0.8); outline-offset: 2px; }
+
+.sb-dialog-body {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 14px 16px 12px;
+    display: flex;
+    flex-direction: column;
+}
+.sb-pane {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.sb-pane[hidden] { display: none !important; }
+.story-book-settings .sb-pane .sb-row { margin-bottom: 8px; }
+.story-book-settings .sb-pane .sb-stack { margin-bottom: 4px; }
+.story-book-settings .sb-dialog-body label { margin-top: 6px; }
+
+/* пыль на фоне окна */
+.sb-dialog-dust {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -340px;
+    bottom: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.5;
+    background-image:
+        radial-gradient(2px 2px at 9% 16%, rgba(255, 255, 255, 0.6) 50%, transparent 100%),
+        radial-gradient(1.6px 1.6px at 27% 38%, rgba(180, 170, 255, 0.6) 50%, transparent 100%),
+        radial-gradient(2.4px 2.4px at 44% 74%, rgba(180, 170, 255, 0.5) 50%, transparent 100%),
+        radial-gradient(1.4px 1.4px at 60% 24%, rgba(255, 255, 255, 0.45) 50%, transparent 100%),
+        radial-gradient(2px 2px at 76% 60%, rgba(180, 170, 255, 0.55) 50%, transparent 100%),
+        radial-gradient(1.7px 1.7px at 90% 86%, rgba(255, 255, 255, 0.45) 50%, transparent 100%);
+    background-size: 340px 340px;
+    background-repeat: repeat;
+    will-change: transform;
+    animation: sbDustUp 46s linear infinite;
+}
+@keyframes sbDustUp {
+    from { transform: translate3d(0, 0, 0); }
+    to   { transform: translate3d(0, 340px, 0); }
+}
+
+/* подвал окна: прогресс и лог всегда на виду */
+.sb-dialog-foot {
+    position: relative;
+    z-index: 1;
+    flex: 0 0 auto;
+    max-height: 30%;
+    overflow-y: auto;
+    padding: 8px 16px 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(0, 0, 0, 0.12);
+}
+.story-book-settings .sb-dialog-foot .sb-progress { margin-top: 0; }
+.story-book-settings .sb-dialog-foot .sb-log { max-height: 120px; margin-top: 4px; }
+.sb-dialog-foot .sb-log:empty { display: none; }
+
+/* подсветка поиска чата */
+.story-book-settings .sb-chat-search { transition: border-color 180ms ease, box-shadow 240ms ease, background-color 180ms ease; }
+.story-book-settings .sb-chat-search:focus {
+    border-color: rgba(180, 170, 255, 0.65);
+    background-color: rgba(0, 0, 0, 0.45);
+    box-shadow: 0 0 0 3px rgba(180, 170, 255, 0.16), 0 0 18px -4px rgba(180, 170, 255, 0.5);
+    outline: none;
+}
+
+/* ползунок прозрачности: без размытого свечения (мобильные «хвосты») */
+.story-book-settings #sb_overlay_opacity {
+    height: 22px;
+    background: transparent;
+}
+.story-book-settings #sb_overlay_opacity::-webkit-slider-thumb {
+    box-shadow: none;
+}
+
+@media (max-width: 640px) {
+    dialog.story-book-settings.sb-settings-dialog {
+        width: 100vw;
+        max-width: 100vw;
+        height: 92dvh;
+        max-height: 92dvh;
+        margin: auto 0 0;
+        border-radius: 16px 16px 0 0;
+    }
+    .sb-dialog-now { display: none; }
+    .sb-dialog-head { padding: 10px 12px; }
+    .sb-dialog-body { padding: 12px; }
+    .sb-dialog-foot { padding: 8px 12px 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    dialog.story-book-settings.sb-settings-dialog[open] { animation: none; }
+    .sb-dialog-dust { animation: none; display: none; }
+    .sb-tab,
+    .sb-dialog-close,
+    .story-book-teaser .sb-teaser-btn { transition: none !important; }
+}

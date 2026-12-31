@@ -17,7 +17,7 @@ import { createBookStore } from './store.js';
 import { initBookUi } from './ui.js';
 
 const MODULE_NAME = 'story-book';
-let EXT_VERSION = '0.3.0';
+let EXT_VERSION = '0.4.0';
 const NOTION_API = 'https://api.notion.com/v1';
 const NOTION_VERSION = '2022-06-28';
 // Глава из пяти сообщений легко упирается в дефолтный лимит ответа: режем её словами модели, а не лимитом.
@@ -978,9 +978,103 @@ async function loadVersion() {
         /* манифест недоступен — остаётся версия из сборки */
     }
     jQuery('#sb_version').text('v' + EXT_VERSION);
+    jQuery('#sb_version_dialog').text('v' + EXT_VERSION);
+}
+
+const SB_MOTION_REDUCED = () => {
+    try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+};
+
+function setSbTab(name, animate = true) {
+    const dialog = document.getElementById('sb_settings_dialog');
+    if (!dialog) return;
+    const tabs = Array.from(dialog.querySelectorAll('[data-sb-tab]'));
+    const prev = dialog.querySelector('.sb-tab.on')?.dataset.sbTab || 'connect';
+    tabs.forEach((b) => {
+        const on = b.dataset.sbTab === name;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    const oldPane = dialog.querySelector(`[data-sb-pane="${prev}"]`);
+    const newPane = dialog.querySelector(`[data-sb-pane="${name}"]`);
+    dialog.querySelectorAll('[data-sb-pane]').forEach((pane) => {
+        if (pane !== oldPane && pane !== newPane) pane.hidden = true;
+    });
+    if (!newPane) return;
+    const canAnimate = animate && prev !== name && oldPane && !oldPane.hidden && dialog.open
+        && !SB_MOTION_REDUCED() && typeof newPane.animate === 'function';
+    if (!canAnimate) {
+        if (oldPane) oldPane.hidden = true;
+        newPane.hidden = false;
+        return;
+    }
+    const order = tabs.map((b) => b.dataset.sbTab);
+    const dir = order.indexOf(name) >= order.indexOf(prev) ? 1 : -1;
+    const body = dialog.querySelector('.sb-dialog-body');
+    if (body) body.scrollTop = 0;
+    oldPane.hidden = false;
+    newPane.hidden = false;
+    // старая вкладка выходит из потока, чтобы новая не прыгала вниз на время слайда
+    oldPane.style.position = 'absolute';
+    oldPane.style.left = '16px';
+    oldPane.style.right = '16px';
+    oldPane.style.top = '14px';
+    oldPane.style.pointerEvents = 'none';
+    const dist = 26;
+    const out = oldPane.animate(
+        [{ opacity: 1, transform: 'translateX(0)' }, { opacity: 0, transform: `translateX(${-dir * dist}px)` }],
+        { duration: 150, easing: 'ease-in', fill: 'forwards' },
+    );
+    const inn = newPane.animate(
+        [{ opacity: 0, transform: `translateX(${dir * dist}px)` }, { opacity: 1, transform: 'translateX(0)' }],
+        { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' },
+    );
+    const token = String((Number(dialog.dataset.sbTabToken) || 0) + 1);
+    dialog.dataset.sbTabToken = token;
+    const settle = () => {
+        if (dialog.dataset.sbTabToken !== token) return;
+        oldPane.hidden = true;
+        oldPane.style.position = '';
+        oldPane.style.left = '';
+        oldPane.style.right = '';
+        oldPane.style.top = '';
+        oldPane.style.pointerEvents = '';
+        try { out.cancel(); inn.cancel(); } catch { /* уже отменены */ }
+    };
+    Promise.allSettled([out.finished, inn.finished]).then(settle, settle);
 }
 
 function bindUi() {
+
+    // ---- Окно настроек: компактная карточка в списке + <dialog> с вкладками ----
+    const settingsDialog = document.getElementById('sb_settings_dialog');
+    // <dialog> уезжает в body: иначе скрытая шторка расширений ST прячет и окно
+    if (settingsDialog && settingsDialog.parentElement !== document.body) {
+        document.body.appendChild(settingsDialog);
+    }
+    const openSettings = (tab) => {
+        if (!settingsDialog) return;
+        if (tab) setSbTab(tab, false);
+        if (!settingsDialog.open) {
+            if (typeof settingsDialog.showModal === 'function') settingsDialog.showModal();
+            else settingsDialog.setAttribute('open', '');
+        }
+    };
+    const closeSettings = () => {
+        if (!settingsDialog) return;
+        if (typeof settingsDialog.close === 'function' && settingsDialog.open) settingsDialog.close();
+        else settingsDialog.removeAttribute('open');
+    };
+    document.getElementById('sb_open_settings')?.addEventListener('click', () => openSettings());
+    document.getElementById('sb_close_settings')?.addEventListener('click', closeSettings);
+    settingsDialog?.addEventListener('click', (event) => {
+        if (event.target === settingsDialog) {
+            closeSettings();
+            return;
+        }
+        const tabBtn = event.target.closest?.('[data-sb-tab]');
+        if (tabBtn) setSbTab(tabBtn.dataset.sbTab);
+    });
 
     jQuery('#sb_token')
         .val(getSettings().token)
