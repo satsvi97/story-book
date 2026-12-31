@@ -17,7 +17,7 @@ import { createBookStore } from './store.js';
 import { initBookUi } from './ui.js';
 
 const MODULE_NAME = 'story-book';
-let EXT_VERSION = '0.4.0';
+let EXT_VERSION = '0.4.1';
 const NOTION_API = 'https://api.notion.com/v1';
 const NOTION_VERSION = '2022-06-28';
 // Глава из пяти сообщений легко упирается в дефолтный лимит ответа: режем её словами модели, а не лимитом.
@@ -1143,7 +1143,11 @@ jQuery(async function () {
             'third-party/story-book',
             'panel',
         );
-        jQuery('#extensions_settings2').append(html);
+        const holder = Array.from(document.querySelectorAll('#top-settings-holder'))
+            .find((h) => h.parentElement === document.body);
+        const extBtn = holder && Array.from(holder.children).find((c) => c.id === 'extensions-settings-button');
+        const host = (extBtn && extBtn.querySelector('#extensions_settings2')) || document.getElementById('extensions_settings2');
+        jQuery(host).append(html);
         importFromMirror();
         bindUi();
         initBookUi({

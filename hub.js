@@ -16,6 +16,11 @@
  * prefers-reduced-motion, скоупленные селекторы, кэш isInstalled,
  * кнопка закрытия — настоящий <button>, flash блока настроек.
  *
+ * 0.3.0: общий блок «✦ SELENA HUB ✦» в шторке расширений — все наши
+ * расширения живут под одной вкладкой в сиреневой колонке Magic Aura.
+ * Будущее расширение попадает туда само, если у его блока настроек есть
+ * атрибут data-selena-ext="id" (или оно есть в GROUP_ORDER).
+ *
  * Использование:
  *   window.SelenaHub?.register({
  *       id: 'scene-panel',
@@ -32,7 +37,8 @@
     const WAND_CONTAINER_ID = 'selena_hub_wand_container';
     const MODAL_ID = 'selena_hub_modal';
     const PANEL_ID = 'selena_hub_panel';
-    const HUB_VERSION = '0.2.0';
+    const GROUP_ID = 'selena_hub_group';
+    const HUB_VERSION = '0.3.0';
     const CLOSE_MS = 170;
 
     // Встроенная копия каталога: работает без сети и до первого fetch.
@@ -198,8 +204,77 @@
         100% { transform: scale(1); }
     }
 
+    /* ---- общий блок «Selena Hub» в шторке расширений ---- */
+    #${GROUP_ID} {
+        --shub-grp-line: rgba(184, 184, 255, .16);
+        margin: 0 0 10px;
+        border: 1px solid rgba(150, 140, 210, .42);
+        border-radius: 14px;
+        background: linear-gradient(170deg, #15101f 0%, #0d0914 100%);
+        color: #e6e6fa;
+        box-shadow: 0 10px 26px rgba(4, 2, 10, .35), inset 0 1px 0 rgba(184, 184, 255, .08);
+        overflow: hidden;
+    }
+    #${GROUP_ID} .shub-group-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        padding: 10px 12px;
+        border: 0;
+        border-radius: 0;
+        background: rgba(184, 184, 255, .06);
+        color: #e6e6fa;
+        cursor: pointer;
+    }
+    #${GROUP_ID} .shub-group-head b {
+        letter-spacing: .08em;
+        font-size: .95em;
+        color: #e6e6fa;
+        text-shadow: 0 0 10px rgba(184, 184, 255, .45);
+    }
+    #${GROUP_ID} .shub-group-count {
+        margin-left: auto;
+        font-size: .72em;
+        letter-spacing: .03em;
+        color: #b8b8ff;
+        opacity: .8;
+        border: 1px solid rgba(150, 140, 210, .5);
+        border-radius: 999px;
+        padding: 1px 9px;
+        white-space: nowrap;
+    }
+    #${GROUP_ID} .shub-group-content {
+        padding: 10px 10px 8px;
+        border-top: 1px solid var(--shub-grp-line);
+    }
+    #${GROUP_ID} .shub-group-item {
+        margin: 0 !important;
+        color: #e6e6fa;
+    }
+    #${GROUP_ID} .shub-group-item + .shub-group-item {
+        margin-top: 8px !important;
+        padding-top: 10px;
+        border-top: 1px solid var(--shub-grp-line);
+    }
+    #${GROUP_ID} .shub-group-item .inline-drawer { width: 100%; }
+    #${GROUP_ID} .shub-group-item .inline-drawer-header {
+        color: #e6e6fa;
+        padding: 2px 2px 6px;
+        margin: 0;
+        border: 0;
+        background: transparent;
+    }
+    #${GROUP_ID} .shub-group-item .inline-drawer-header b {
+        letter-spacing: .06em;
+        font-size: .95em;
+        text-shadow: 0 0 10px rgba(184, 184, 255, .35);
+    }
+    #${GROUP_ID} .shub-group-item .inline-drawer-content { color: #e6e6fa; }
+    #${GROUP_ID} .shub-group-item .opacity50p { color: #b8b8ff; }
+
     @media (prefers-reduced-motion: reduce) {
-        #${MODAL_ID}, #${MODAL_ID} *, #${PANEL_ID}, #${PANEL_ID} *, #${WAND_CONTAINER_ID} * {
+        #${MODAL_ID}, #${MODAL_ID} *, #${PANEL_ID}, #${PANEL_ID} *, #${WAND_CONTAINER_ID} *, #${GROUP_ID} * {
             animation-duration: .01ms !important;
             animation-iteration-count: 1 !important;
             transition-duration: .01ms !important;
@@ -278,17 +353,175 @@
 
     // Находит блок настроек расширения в шторке: по имени или id в тексте.
     function findSettingsBlock(entry) {
-        const roots = ['extensions_settings2', 'extensions_settings']
-            .map((id) => document.getElementById(id))
-            .filter(Boolean);
+        const root = groupRootEl();
+        const roots = root ? [root] : [];
         const needles = [entry.name, entry.id].filter(Boolean).map((s) => String(s).toLowerCase());
         for (const root of roots) {
+            const candidates = [];
             for (const kid of root.children) {
+                if (kid.id === GROUP_ID) {
+                    const content = kid.querySelector('.shub-group-content');
+                    if (content) candidates.push(...content.children);
+                } else {
+                    candidates.push(kid);
+                }
+            }
+            for (const kid of candidates) {
                 const text = (kid.textContent || '').toLowerCase();
                 if (needles.some((n) => text.includes(n))) return kid;
             }
         }
         return null;
+    }
+
+    // ── Общий блок «Selena Hub»: все наши расширения под одной вкладкой ──────
+    // Известные блоки + любые будущие с атрибутом data-selena-ext="id".
+    const GROUP_ORDER = [
+        { id: 'lorebook-sync', sel: '.lorebook-sync-settings' },
+        { id: 'magic-aura', sel: '#atmos-settings-teaser' },
+        { id: 'scene-panel', sel: '#scene_panel_settings_compact' },
+        { id: 'music-motifs', sel: '.mm-drawer' },
+        { id: 'tavern-flow', sel: '.tavern-flow-settings' },
+        { id: 'story-book', sel: '#sb_teaser' },
+        { id: 'st-text-doctor', sel: '#std_teaser' },
+    ];
+    let groupObserver = null;
+    let groupRoot = null;
+
+    function groupRootEl() {
+        // В ST 1.20 у шторки фонов бывает скрытая копия страницы со своими
+        // #extensions_settings2 — берём только настоящий блок расширений.
+        const holders = Array.from(document.querySelectorAll('#top-settings-holder'));
+        const holder = holders.find((h) => h.parentElement === document.body);
+        if (holder) {
+            const btn = Array.from(holder.children).find((c) => c.id === 'extensions-settings-button');
+            const root = btn?.querySelector('#extensions_settings2');
+            if (root) return root;
+        }
+        return document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
+    }
+
+    function extItemInfo(node) {
+        if (!node || node.nodeType !== 1 || node.id === GROUP_ID) return null;
+        const explicit = node.getAttribute('data-selena-ext');
+        if (explicit) return { id: explicit };
+        for (const def of GROUP_ORDER) {
+            try {
+                if (node.matches(def.sel)) return { id: def.id };
+            } catch (e) { /* ignore */ }
+        }
+        return null;
+    }
+
+    function extCountWord(n) {
+        const m10 = n % 10;
+        const m100 = n % 100;
+        if (m10 === 1 && m100 !== 11) return 'расширение';
+        if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'расширения';
+        return 'расширений';
+    }
+
+    function ensureGroup(root) {
+        let group = document.getElementById(GROUP_ID);
+        if (group && group.parentElement === root) return group;
+        if (group) group.remove();
+        group = document.createElement('div');
+        group.id = GROUP_ID;
+        group.innerHTML = `<div class="inline-drawer shub-group-drawer">`
+            + `<div class="inline-drawer-toggle inline-drawer-header shub-group-head" role="button" tabindex="0">`
+            + `<b>✦ SELENA HUB ✦</b><span class="shub-group-count"></span>`
+            + `<div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>`
+            + `<div class="inline-drawer-content shub-group-content"></div></div>`;
+        root.insertBefore(group, root.firstChild);
+        let open = true;
+        try { open = localStorage.getItem('selena-hub.group-open') !== '0'; } catch (e) { /* ignore */ }
+        const content = group.querySelector('.shub-group-content');
+        const icon = group.querySelector('.inline-drawer-icon');
+        if (!open) {
+            content.style.display = 'none';
+        } else {
+            // по умолчанию блок раскрыт (в ST inline-drawer-content по умолчанию скрыт)
+            content.style.display = 'block';
+            icon.classList.remove('down', 'fa-circle-chevron-down');
+            icon.classList.add('up', 'fa-circle-chevron-up');
+        }
+        group.querySelector('.shub-group-head').addEventListener('click', () => {
+            // клик ловим раньше делегированного обработчика ST (slideToggle),
+            // поэтому «скрыто сейчас» = после клика будет открыто
+            const willOpen = content.style.display === 'none';
+            try { localStorage.setItem('selena-hub.group-open', willOpen ? '1' : '0'); } catch (e) { /* ignore */ }
+        });
+        return group;
+    }
+
+    function groupExtensions() {
+        const root = groupRootEl();
+        if (!root) return false;
+        const existing = document.getElementById(GROUP_ID);
+        const found = [];
+        for (const kid of Array.from(root.children)) {
+            if (kid.id === GROUP_ID) continue;
+            const info = extItemInfo(kid);
+            if (info) found.push({ node: kid, id: info.id });
+        }
+        if (!found.length && !existing) return false;
+        const group = ensureGroup(root);
+        const content = group.querySelector('.shub-group-content');
+        for (const { node, id } of found) {
+            node.classList.add('shub-group-item');
+            node.dataset.shubExt = id;
+            if (node.parentElement !== content) content.appendChild(node);
+        }
+        const ids = GROUP_ORDER.map((d) => d.id);
+        const items = Array.from(content.children);
+        items.sort((a, b) => {
+            const ia = ids.indexOf(a.dataset.shubExt);
+            const ib = ids.indexOf(b.dataset.shubExt);
+            return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+        });
+        let changed = false;
+        items.forEach((el, i) => { if (content.children[i] !== el) changed = true; });
+        if (changed) for (const el of items) content.appendChild(el);
+        const count = content.children.length;
+        const counter = group.querySelector('.shub-group-count');
+        if (counter) {
+            const text = count + ' ' + extCountWord(count);
+            if (counter.textContent !== text) counter.textContent = text;
+        }
+        return true;
+    }
+
+    function watchExtensions() {
+        if (groupObserver) return;
+        const tryRun = () => {
+            try { groupExtensions(); } catch (e) { /* ignore */ }
+        };
+        tryRun();
+        // расширения подгружаются асинхронно: и наблюдатель, и редкий опрос на старте
+        groupObserver = new MutationObserver(tryRun);
+        const attach = () => {
+            const root = groupRootEl();
+            if (!root) return false;
+            if (groupRoot !== root) {
+                groupRoot = root;
+                groupObserver.observe(root, { childList: true });
+            }
+            return true;
+        };
+        if (!attach()) {
+            let n = 0;
+            const t = setInterval(() => {
+                if (attach()) tryRun();
+                if (++n > 60) clearInterval(t);
+            }, 300);
+        }
+        let tries = 0;
+        const timer = setInterval(() => {
+            attach();
+            tryRun();
+            if (++tries > 40 && document.getElementById(GROUP_ID)) clearInterval(timer);
+            if (tries > 80) clearInterval(timer);
+        }, 400);
     }
 
     // ── Плавное открытие/закрытие нативных <dialog> ──────────────────────────
@@ -596,6 +829,7 @@
         injectStyle();
         removeInputBarButton();
         ensureMenuEntry();
+        watchExtensions();
         const menuButton = document.getElementById('extensionsMenuButton');
         if (menuButton && menuButton.dataset.selenaHubBound !== '1') {
             menuButton.dataset.selenaHubBound = '1';
@@ -625,6 +859,7 @@
         register,
         open,
         close,
+        groupExtensions,
         get registered() { return [...registry.keys()]; },
         get catalog() { return catalog; },
     };
