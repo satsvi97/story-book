@@ -38,7 +38,7 @@
     const MODAL_ID = 'selena_hub_modal';
     const PANEL_ID = 'selena_hub_panel';
     const GROUP_ID = 'selena_hub_group';
-    const HUB_VERSION = '0.3.0';
+    const HUB_VERSION = '0.3.1';
     const CLOSE_MS = 170;
 
     // Встроенная копия каталога: работает без сети и до первого fetch.
@@ -245,17 +245,32 @@
         white-space: nowrap;
     }
     #${GROUP_ID} .shub-group-content {
-        padding: 10px 10px 8px;
+        padding: 10px;
         border-top: 1px solid var(--shub-grp-line);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
     }
+    /* единая ячейка расширения: тизер-карточка одного вида */
     #${GROUP_ID} .shub-group-item {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
         margin: 0 !important;
-        color: #e6e6fa;
+        padding: 10px 12px !important;
+        border: 1px solid rgba(150, 140, 210, 0.34) !important;
+        border-radius: 12px !important;
+        background: rgba(184, 184, 255, 0.045) !important;
+        color: #e6e6fa !important;
+        box-shadow: none !important;
+        box-sizing: border-box;
+        min-width: 0;
+        overflow: visible !important;
     }
     #${GROUP_ID} .shub-group-item + .shub-group-item {
-        margin-top: 8px !important;
-        padding-top: 10px;
-        border-top: 1px solid var(--shub-grp-line);
+        margin-top: 0 !important;
+        padding-top: 10px !important;
+        border-top: 1px solid rgba(150, 140, 210, 0.34) !important;
     }
     #${GROUP_ID} .shub-group-item .inline-drawer { width: 100%; }
     #${GROUP_ID} .shub-group-item .inline-drawer-header {
@@ -272,6 +287,103 @@
     }
     #${GROUP_ID} .shub-group-item .inline-drawer-content { color: #e6e6fa; }
     #${GROUP_ID} .shub-group-item .opacity50p { color: #b8b8ff; }
+
+    /* шапка карточки: название слева, бейдж сборки справа */
+    #${GROUP_ID} .shub-ext-head {
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        flex-wrap: wrap;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    #${GROUP_ID} .shub-ext-head b {
+        letter-spacing: .06em !important;
+        font-size: .95em !important;
+        color: #e6e6fa !important;
+        text-shadow: 0 0 10px rgba(184, 184, 255, .4) !important;
+        margin: 0 !important;
+    }
+    #${GROUP_ID} .shub-ext-ver {
+        margin-left: auto !important;
+        padding: 1px 9px !important;
+        border-radius: 999px !important;
+        border: 1px solid rgba(150, 140, 210, .5) !important;
+        background: transparent !important;
+        color: #b8b8ff !important;
+        opacity: .85 !important;
+        font-size: .72em !important;
+        font-weight: 500 !important;
+        letter-spacing: .03em !important;
+        line-height: 1.5 !important;
+        white-space: nowrap;
+        text-shadow: none !important;
+    }
+    #${GROUP_ID} .shub-ext-head .scene-panel-day {
+        margin-left: 0 !important;
+    }
+    #${GROUP_ID} .shub-ext-head .std-teaser-state {
+        margin-left: 0 !important;
+    }
+    /* единая кнопка «⚙ Настройки» */
+    #${GROUP_ID} .shub-group-item .shub-ext-btn,
+    #${GROUP_ID} .shub-group-item .menu_button.shub-ext-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 100% !important;
+        min-height: 32px;
+        padding: 6px 12px !important;
+        margin: 0 !important;
+        box-sizing: border-box;
+        border-radius: 9px !important;
+        border: 1px solid rgba(184, 184, 255, .45) !important;
+        background: rgba(184, 184, 255, .12) !important;
+        color: #efeaff !important;
+        font-family: inherit !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        line-height: 1.2 !important;
+        text-align: center;
+        cursor: pointer;
+        box-shadow: none !important;
+        filter: none !important;
+        text-shadow: none !important;
+        white-space: nowrap;
+        transition: transform 220ms cubic-bezier(.34, 1.56, .64, 1), background-color .16s ease, border-color .16s ease !important;
+    }
+    #${GROUP_ID} .shub-group-item .shub-ext-btn:hover {
+        background: rgba(184, 184, 255, .2) !important;
+        border-color: rgba(184, 184, 255, .7) !important;
+        transform: none;
+    }
+    #${GROUP_ID} .shub-group-item .shub-ext-btn:active {
+        transform: scale(.96) !important;
+        transition-duration: 90ms !important;
+    }
+    #${GROUP_ID} .shub-group-item .shub-ext-btn:focus-visible {
+        outline: 2px solid rgba(210, 190, 255, .8);
+        outline-offset: 2px;
+    }
+    /* строка состояния под кнопкой */
+    #${GROUP_ID} .shub-ext-state {
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        background: none !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        min-height: 0 !important;
+        font-size: .78em !important;
+        line-height: 1.35 !important;
+        color: #9d96c9 !important;
+        opacity: 1 !important;
+        white-space: normal !important;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    #${GROUP_ID} .shub-ext-state:empty { display: none !important; }
+    #${GROUP_ID} .shub-ext-state.is-off { opacity: .65 !important; }
 
     @media (prefers-reduced-motion: reduce) {
         #${MODAL_ID}, #${MODAL_ID} *, #${PANEL_ID}, #${PANEL_ID} *, #${WAND_CONTAINER_ID} *, #${GROUP_ID} * {
@@ -429,7 +541,7 @@
         group.id = GROUP_ID;
         group.innerHTML = `<div class="inline-drawer shub-group-drawer">`
             + `<div class="inline-drawer-toggle inline-drawer-header shub-group-head" role="button" tabindex="0">`
-            + `<b>✦ SELENA HUB ✦</b><span class="shub-group-count"></span>`
+            + `<b>✦ SELENA'S TAVERN ✦</b><span class="shub-group-count"></span>`
             + `<div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>`
             + `<div class="inline-drawer-content shub-group-content"></div></div>`;
         root.insertBefore(group, root.firstChild);

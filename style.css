@@ -413,15 +413,11 @@ dialog.story-book-settings.sb-settings-dialog {
     height: min(720px, 88dvh);
     max-height: 88dvh;
     padding: 0;
-    border: 1px solid rgba(180, 170, 255, 0.3);
+    border: 1px solid rgba(150, 140, 210, 0.42);
     border-radius: 18px;
-    /* несколько слоёв одной полупрозрачной темы ST дают непрозрачный фон в любой теме */
-    background-color: var(--SmartThemeBlurTintColor, #1f1f22);
-    background-image:
-        linear-gradient(var(--SmartThemeBlurTintColor, #1f1f22), var(--SmartThemeBlurTintColor, #1f1f22)),
-        linear-gradient(var(--SmartThemeBlurTintColor, #1f1f22), var(--SmartThemeBlurTintColor, #1f1f22)),
-        linear-gradient(var(--SmartThemeBlurTintColor, #1f1f22), var(--SmartThemeBlurTintColor, #1f1f22));
-    color: var(--SmartThemeBodyColor, #eee);
+    /* тёмно-фиолетовый фон, как у Scene Panel / Magic Aura */
+    background: linear-gradient(170deg, #17131f 0%, #0f0c17 100%);
+    color: #e6e6fa;
     box-shadow: 0 28px 80px rgba(0, 0, 0, 0.6);
     overflow: hidden;
     box-sizing: border-box;

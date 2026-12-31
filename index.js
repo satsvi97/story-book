@@ -17,7 +17,7 @@ import { createBookStore } from './store.js';
 import { initBookUi } from './ui.js';
 
 const MODULE_NAME = 'story-book';
-let EXT_VERSION = '0.4.1';
+let EXT_VERSION = '0.4.2';
 const NOTION_API = 'https://api.notion.com/v1';
 const NOTION_VERSION = '2022-06-28';
 // Глава из пяти сообщений легко упирается в дефолтный лимит ответа: режем её словами модели, а не лимитом.
