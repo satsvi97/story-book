@@ -38,7 +38,7 @@
     const MODAL_ID = 'selena_hub_modal';
     const PANEL_ID = 'selena_hub_panel';
     const GROUP_ID = 'selena_hub_group';
-    const HUB_VERSION = '0.3.1';
+    const HUB_VERSION = '0.3.3';
     const CLOSE_MS = 170;
 
     // Встроенная копия каталога: работает без сети и до первого fetch.
@@ -47,6 +47,7 @@
         { id: 'magic-aura', name: 'Magic Aura', icon: '✨', description: 'Сцены, небо и частицы вокруг ответа', repo: 'https://github.com/satsvi97/magic-aura' },
         { id: 'lorebook-sync', name: 'Lorebook Sync', icon: '🕯', description: 'Синхронизация лорбуков с Notion', repo: 'https://github.com/satsvi97/lorebook-sync' },
         { id: 'story-book', name: 'Story Book', icon: '📖', description: 'Книга истории чата в Notion', repo: 'https://github.com/satsvi97/story-book' },
+        { id: 'st-text-doctor', name: 'ST Text Doctor', icon: '🩺', description: 'Чистит техмусор и подсвечивает латиницу и иероглифы', repo: 'https://github.com/satsvi97/st-text-doctor' },
     ];
 
     const registry = new Map();
@@ -207,6 +208,9 @@
     /* ---- общий блок «Selena Hub» в шторке расширений ---- */
     #${GROUP_ID} {
         --shub-grp-line: rgba(184, 184, 255, .16);
+        flex: 0 0 100%;
+        width: 100%;
+        box-sizing: border-box;
         margin: 0 0 10px;
         border: 1px solid rgba(150, 140, 210, .42);
         border-radius: 14px;
@@ -466,22 +470,16 @@
     // Находит блок настроек расширения в шторке: по имени или id в тексте.
     function findSettingsBlock(entry) {
         const root = groupRootEl();
-        const roots = root ? [root] : [];
+        if (!root) return null;
         const needles = [entry.name, entry.id].filter(Boolean).map((s) => String(s).toLowerCase());
-        for (const root of roots) {
-            const candidates = [];
-            for (const kid of root.children) {
-                if (kid.id === GROUP_ID) {
-                    const content = kid.querySelector('.shub-group-content');
-                    if (content) candidates.push(...content.children);
-                } else {
-                    candidates.push(kid);
-                }
-            }
-            for (const kid of candidates) {
-                const text = (kid.textContent || '').toLowerCase();
-                if (needles.some((n) => text.includes(n))) return kid;
-            }
+        const candidates = [];
+        for (const kid of root.children) candidates.push(kid);
+        const group = document.getElementById(GROUP_ID);
+        const content = group && group.querySelector('.shub-group-content');
+        if (content) candidates.push(...content.children);
+        for (const kid of candidates) {
+            const text = (kid.textContent || '').toLowerCase();
+            if (needles.some((n) => text.includes(n))) return kid;
         }
         return null;
     }
@@ -534,35 +532,49 @@
     }
 
     function ensureGroup(root) {
+        // Блок ставим над обеими колонками расширений: первым элементом
+        // в .extensions_block (общий флекс-контейнер шторки).
+        const block = root.closest('.extensions_block');
+        const target = block || root;
+        const anchor = block
+            ? (Array.from(block.children).find((c) => c.id === 'extensions_settings' || c.id === 'extensions_settings2') || null)
+            : root.firstChild;
         let group = document.getElementById(GROUP_ID);
-        if (group && group.parentElement === root) return group;
-        if (group) group.remove();
-        group = document.createElement('div');
-        group.id = GROUP_ID;
-        group.innerHTML = `<div class="inline-drawer shub-group-drawer">`
-            + `<div class="inline-drawer-toggle inline-drawer-header shub-group-head" role="button" tabindex="0">`
-            + `<b>✦ SELENA'S TAVERN ✦</b><span class="shub-group-count"></span>`
-            + `<div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>`
-            + `<div class="inline-drawer-content shub-group-content"></div></div>`;
-        root.insertBefore(group, root.firstChild);
-        let open = true;
-        try { open = localStorage.getItem('selena-hub.group-open') !== '0'; } catch (e) { /* ignore */ }
-        const content = group.querySelector('.shub-group-content');
-        const icon = group.querySelector('.inline-drawer-icon');
-        if (!open) {
-            content.style.display = 'none';
-        } else {
-            // по умолчанию блок раскрыт (в ST inline-drawer-content по умолчанию скрыт)
-            content.style.display = 'block';
-            icon.classList.remove('down', 'fa-circle-chevron-down');
-            icon.classList.add('up', 'fa-circle-chevron-up');
+        if (group && group.parentElement !== target) {
+            group.remove();
+            group = null;
         }
-        group.querySelector('.shub-group-head').addEventListener('click', () => {
-            // клик ловим раньше делегированного обработчика ST (slideToggle),
-            // поэтому «скрыто сейчас» = после клика будет открыто
-            const willOpen = content.style.display === 'none';
-            try { localStorage.setItem('selena-hub.group-open', willOpen ? '1' : '0'); } catch (e) { /* ignore */ }
-        });
+        if (!group) {
+            group = document.createElement('div');
+            group.id = GROUP_ID;
+            group.innerHTML = `<div class="inline-drawer shub-group-drawer">`
+                + `<div class="inline-drawer-toggle inline-drawer-header shub-group-head" role="button" tabindex="0">`
+                + `<b>✦ SELENA'S TAVERN ✦</b><span class="shub-group-count"></span>`
+                + `<div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>`
+                + `<div class="inline-drawer-content shub-group-content"></div></div>`;
+            target.insertBefore(group, anchor);
+            let open = true;
+            try { open = localStorage.getItem('selena-hub.group-open') !== '0'; } catch (e) { /* ignore */ }
+            const content = group.querySelector('.shub-group-content');
+            const icon = group.querySelector('.inline-drawer-icon');
+            if (!open) {
+                content.style.display = 'none';
+            } else {
+                // по умолчанию блок раскрыт (в ST inline-drawer-content по умолчанию скрыт)
+                content.style.display = 'block';
+                icon.classList.remove('down', 'fa-circle-chevron-down');
+                icon.classList.add('up', 'fa-circle-chevron-up');
+            }
+            group.querySelector('.shub-group-head').addEventListener('click', () => {
+                // клик ловим раньше делегированного обработчика ST (slideToggle),
+                // поэтому «скрыто сейчас» = после клика будет открыто
+                const willOpen = content.style.display === 'none';
+                try { localStorage.setItem('selena-hub.group-open', willOpen ? '1' : '0'); } catch (e) { /* ignore */ }
+            });
+        } else if (anchor && group.nextElementSibling !== anchor && target.contains(anchor)) {
+            // всегда сверху: если кто-то вставил элемент выше — вернуть на первое место
+            target.insertBefore(group, anchor);
+        }
         return group;
     }
 
